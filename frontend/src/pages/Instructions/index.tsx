@@ -12,18 +12,19 @@ const Instructions: React.FC = () => {
                 {/* Header */}
                 <div className="mb-8">
                     <button
+                        type="button"
                         onClick={() => setCurrentPage('home')}
-                        className="flex items-center gap-2 mb-4 text-primary hover:text-primary-dark transition-colors"
+                        className="inline-flex items-center gap-2 mb-4 px-2 py-1 -ml-2 rounded-lg text-swamp-800 font-medium hover:text-swamp-950 hover:bg-white/50 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
-                        <FaArrowLeft />
+                        <FaArrowLeft aria-hidden="true" />
                         <span>Back to Home</span>
                     </button>
 
                     <div className="text-center">
-                        <h1 className="text-5xl font-extrabold text-primary mb-4 drop-shadow-lg">
-                            User Guide - ArchEv
+                        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-swamp-900 mb-3 text-balance">
+                            User Guide — ArchEv
                         </h1>
-                        <p className="text-lg text-gray-dark italic">
+                        <p className="text-base text-swamp-700 font-medium">
                             July 2025
                         </p>
                     </div>
@@ -31,7 +32,7 @@ const Instructions: React.FC = () => {
 
                 {/* Introduction */}
                 <div className="bg-white/90 backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
-                    <p className="text-lg text-gray-dark leading-relaxed">
+                    <p className="text-lg text-swamp-900 leading-relaxed max-w-prose">
                         This manual is intended for people visiting the architecture evaluation application for the first time.
                         Here you'll find a brief introduction to the layered monolithic architecture model, an explanation of
                         the metrics used in the analysis, and a visual guide on how to interpret the results displayed in the interface.
@@ -39,44 +40,44 @@ const Instructions: React.FC = () => {
                 </div>
 
                 {/* Architecture Section */}
-                <div className="bg-gradient-to-r from-swamp-100 to-background-light  backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
-                    <div className="flex items-center gap-3 mb-6">
-                        <FaLayerGroup className="text-3xl text-primary" />
-                        <h2 className="text-3xl font-bold text-primary">
-                            INTRODUCTION TO LAYERED ARCHITECTURE
+                <div className="bg-gradient-to-r from-swamp-100/90 to-background-light/90 backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
+                    <div className="flex items-center gap-3 mb-5">
+                        <FaLayerGroup className="text-2xl text-primary-dark shrink-0" aria-hidden="true" />
+                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-swamp-900">
+                            Introduction to Layered Architecture
                         </h2>
                     </div>
 
-                    <p className="text-lg text-gray-dark mb-6 leading-relaxed">
+                    <p className="text-base sm:text-lg text-swamp-800 mb-6 leading-relaxed">
                         The tool identifies and represents the structure of the analyzed application based on the
                         typical separation of a layered monolithic architecture:
                     </p>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-xl font-bold text-primary mb-3">Controllers:</h3>
-                            <p className="text-gray-dark">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-lg font-bold text-primary-dark mb-2">Controllers</h3>
+                            <p className="text-swamp-800 leading-relaxed">
                                 Responsible for receiving requests and coordinating responses.
                             </p>
                         </div>
 
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-xl font-bold text-primary mb-3">Services:</h3>
-                            <p className="text-gray-dark">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-lg font-bold text-primary-dark mb-2">Services</h3>
+                            <p className="text-swamp-800 leading-relaxed">
                                 Contain the main business logic of the application.
                             </p>
                         </div>
 
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-xl font-bold text-primary mb-3">Repositories:</h3>
-                            <p className="text-gray-dark">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-lg font-bold text-primary-dark mb-2">Repositories</h3>
+                            <p className="text-swamp-800 leading-relaxed">
                                 Manage data access from files or databases.
                             </p>
                         </div>
 
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-xl font-bold text-primary mb-3">Entities:</h3>
-                            <p className="text-gray-dark">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-lg font-bold text-primary-dark mb-2">Entities</h3>
+                            <p className="text-swamp-800 leading-relaxed">
                                 Represent the data structures used by the other layers.
                             </p>
                         </div>
@@ -84,36 +85,36 @@ const Instructions: React.FC = () => {
                 </div>
 
                 {/* Metrics Section */}
-                <div className="bg-gradient-to-r from-swamp-100 to-background-light  backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
-                    <div className="flex items-center gap-3 mb-6">
-                        <FaChartLine className="text-3xl text-primary" />
-                        <h2 className="text-3xl font-bold text-primary">
-                            METRICS CALCULATED BY THE TOOL
+                <div className="bg-gradient-to-r from-swamp-100/90 to-background-light/90 backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
+                    <div className="flex items-center gap-3 mb-5">
+                        <FaChartLine className="text-2xl text-primary-dark shrink-0" aria-hidden="true" />
+                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-swamp-900">
+                            Metrics Calculated by the Tool
                         </h2>
                     </div>
 
-                    <p className="text-lg text-gray-dark mb-6 leading-relaxed">
+                    <p className="text-base sm:text-lg text-swamp-800 mb-6 leading-relaxed">
                         The application automatically analyzes the uploaded source code and generates various
                         quality metrics that allow evaluating the maintainability of classes. These are:
                     </p>
 
-                    <div className="space-y-6">
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-2xl font-bold text-bright-turquoise-600 mb-3">
+                    <div className="space-y-5">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-xl font-bold text-primary-dark mb-2">
                                 Cyclomatic Complexity
                             </h3>
-                            <p className="text-gray-dark leading-relaxed">
+                            <p className="text-swamp-800 leading-relaxed">
                                 Indicates the number of independent logical paths in a code block.
                                 A high value suggests that the class or method has many conditional decisions
                                 and could be difficult to understand or maintain.
                             </p>
                         </div>
 
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-2xl font-bold text-bright-turquoise-600 mb-3">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-xl font-bold text-primary-dark mb-2">
                                 Cohesion (LCOM5)
                             </h3>
-                            <p className="text-gray-dark leading-relaxed">
+                            <p className="text-swamp-800 leading-relaxed">
                                 Measures how much the methods of a class collaborate with each other. A value close to 0
                                 indicates high cohesion (methods work on the same data), while a value close to 1
                                 suggests low cohesion (each method does different things). Cohesion is not applicable to
@@ -121,11 +122,11 @@ const Instructions: React.FC = () => {
                             </p>
                         </div>
 
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-2xl font-bold text-bright-turquoise-600 mb-3">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-xl font-bold text-primary-dark mb-2">
                                 Instability (I)
                             </h3>
-                            <p className="text-gray-dark leading-relaxed">
+                            <p className="text-swamp-800 leading-relaxed">
                                 Instability reflects how dependent a component is on others. The closer to 1,
                                 the higher the risk that external changes will affect its functioning.
                             </p>
@@ -134,49 +135,49 @@ const Instructions: React.FC = () => {
                 </div>
 
                 {/* Visual Legend Section */}
-                <div className="bg-gradient-to-r from-swamp-100 to-background-light backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
-                    <div className="flex items-center gap-3 mb-6">
-                        <FaEye className="text-3xl text-primary" />
-                        <h2 className="text-3xl font-bold text-primary">
-                            LEGEND AND VISUAL REPRESENTATION OF METRICS
+                <div className="bg-gradient-to-r from-swamp-100/90 to-background-light/90 backdrop-blur rounded-2xl shadow-xl p-8 mb-8 border border-gray-border">
+                    <div className="flex items-center gap-3 mb-5">
+                        <FaEye className="text-2xl text-primary-dark shrink-0" aria-hidden="true" />
+                        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-swamp-900">
+                            Legend and Visual Representation of Metrics
                         </h2>
                     </div>
 
-                    <p className="text-lg text-gray-dark mb-6 leading-relaxed">
+                    <p className="text-base sm:text-lg text-swamp-800 mb-6 leading-relaxed">
                         To facilitate visual interpretation of results, the application uses different
                         graphical effects. The four main ones are explained below:
                     </p>
 
-                    <div className="space-y-8">
+                    <div className="space-y-6">
                         {/* Color Section */}
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-2xl font-bold text-bright-turquoise-600 mb-4">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-xl font-bold text-primary-dark mb-3">
                                 Color: Cyclomatic Complexity
                             </h3>
-                            <p className="text-gray-dark mb-4 leading-relaxed">
+                            <p className="text-swamp-800 mb-4 leading-relaxed">
                                 Each class or component is shown with a background color representing its method
                                 with the highest complexity level (pure interface signatures without bodies have CC = 0):
                             </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="bg-green-100 border-2 border-green-300 rounded-lg p-4 text-center">
-                                    <div className="text-2xl mb-2">🟩</div>
-                                    <div className="font-bold text-green-700">Green</div>
-                                    <div className="text-sm text-green-600">Low (0 to 10)</div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="bg-green-50 border border-green-300 rounded-lg p-4 text-center">
+                                    <div className="w-10 h-6 bg-green-400 border border-green-500 rounded mx-auto mb-2" aria-hidden="true" />
+                                    <div className="font-bold text-green-800">Green</div>
+                                    <div className="text-sm text-green-700">Low (0 to 10)</div>
                                 </div>
-                                <div className="bg-yellow-100 border-2 border-yellow-300 rounded-lg p-4 text-center">
-                                    <div className="text-2xl mb-2">🟨</div>
-                                    <div className="font-bold text-yellow-700">Yellow</div>
-                                    <div className="text-sm text-yellow-600">Medium (11 to 20)</div>
+                                <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4 text-center">
+                                    <div className="w-10 h-6 bg-yellow-400 border border-yellow-500 rounded mx-auto mb-2" aria-hidden="true" />
+                                    <div className="font-bold text-yellow-800">Yellow</div>
+                                    <div className="text-sm text-yellow-700">Medium (11 to 20)</div>
                                 </div>
-                                <div className="bg-orange-100 border-2 border-orange-300 rounded-lg p-4 text-center">
-                                    <div className="text-2xl mb-2">🟧</div>
-                                    <div className="font-bold text-orange-700">Orange</div>
-                                    <div className="text-sm text-orange-600">High (21 to 40)</div>
+                                <div className="bg-orange-50 border border-orange-300 rounded-lg p-4 text-center">
+                                    <div className="w-10 h-6 bg-orange-400 border border-orange-500 rounded mx-auto mb-2" aria-hidden="true" />
+                                    <div className="font-bold text-orange-800">Orange</div>
+                                    <div className="text-sm text-orange-700">High (21 to 40)</div>
                                 </div>
-                                <div className="bg-red-100 border-2 border-red-300 rounded-lg p-4 text-center">
-                                    <div className="text-2xl mb-2">🟥</div>
-                                    <div className="font-bold text-red-700">Red</div>
-                                    <div className="text-sm text-red-600">Very High (41+)</div>
+                                <div className="bg-red-50 border border-red-300 rounded-lg p-4 text-center">
+                                    <div className="w-10 h-6 bg-red-500 border border-red-600 rounded mx-auto mb-2" aria-hidden="true" />
+                                    <div className="font-bold text-red-800">Red</div>
+                                    <div className="text-sm text-red-700">Very High (41+)</div>
                                 </div>
                             </div>
                         </div>
@@ -310,40 +311,42 @@ const Instructions: React.FC = () => {
                         </div>
 
                         {/* Vibration Section */}
-                        <div className="bg-white/70 rounded-xl p-6 shadow-lg">
-                            <h3 className="text-2xl font-bold text-bright-turquoise-600 mb-4">
+                        <div className="bg-white/85 rounded-xl p-6 shadow-sm border border-gray-border/70">
+                            <h3 className="text-xl font-bold text-primary-dark mb-3">
                                 Vibration: Instability (I)
                             </h3>
-                            <p className="text-gray-dark mb-4 leading-relaxed">
+                            <p className="text-swamp-800 mb-4 leading-relaxed">
                                 Classes or "boxes" will vibrate with variable intensity depending on instability:
                             </p>
                             <div className="space-y-3">
                                 <div className="flex items-center gap-4">
-                                    <div className="w-6 h-6 bg-primary rounded-full"></div>
-                                    <p className="text-gray-dark">
-                                        <span className="font-bold">I = 0:</span> the entity is completely stable; it doesn't depend on others, but others depend on it.
+                                    <div className="w-6 h-6 bg-primary rounded-full shrink-0" aria-hidden="true" />
+                                    <p className="text-swamp-800">
+                                        <span className="font-bold text-swamp-900">I = 0:</span> the entity is completely stable; it doesn't depend on others, but others depend on it.
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <div
-                                        className="w-6 h-6 bg-primary rounded-full"
+                                        className="w-6 h-6 bg-primary rounded-full shrink-0 motion-reduce:!animate-none"
                                         style={{
                                             animation: 'vibrate 0.6s infinite'
                                         }}
-                                    ></div>
-                                    <p className="text-gray-dark">
-                                        <span className="font-bold">0 &lt; I &lt; 1:</span> indicates an intermediate degree of structural stability.
+                                        aria-hidden="true"
+                                    />
+                                    <p className="text-swamp-800">
+                                        <span className="font-bold text-swamp-900">0 &lt; I &lt; 1:</span> indicates an intermediate degree of structural stability.
                                     </p>
                                 </div>
                                 <div className="flex items-center gap-4">
                                     <div
-                                        className="w-6 h-6 bg-primary rounded-full"
+                                        className="w-6 h-6 bg-primary rounded-full shrink-0 motion-reduce:!animate-none"
                                         style={{
                                             animation: 'vibrate 0.2s infinite'
                                         }}
-                                    ></div>
-                                    <p className="text-gray-dark">
-                                        <span className="font-bold">I = 1:</span> the entity is completely unstable; it depends on many others, but none depend on it.
+                                        aria-hidden="true"
+                                    />
+                                    <p className="text-swamp-800">
+                                        <span className="font-bold text-swamp-900">I = 1:</span> the entity is completely unstable; it depends on many others, but none depend on it.
                                     </p>
                                 </div>
                             </div>
@@ -354,10 +357,11 @@ const Instructions: React.FC = () => {
                 {/* Action Button */}
                 <div className="text-center">
                     <button
+                        type="button"
                         onClick={() => setCurrentPage(IS_DEMO_MODE ? 'dashboard' : 'load')}
-                        className="bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-bold py-4 px-8 rounded-xl shadow-lg hover:scale-105 transition-transform duration-200 text-lg"
+                        className="bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-bold py-4 px-8 rounded-xl shadow-lg cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl active:translate-y-0 text-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
-                        {IS_DEMO_MODE ? 'Explore Sample Dashboard' : 'Start Analyzing My Project!'}
+                        {IS_DEMO_MODE ? 'Explore Sample Dashboard' : 'Start Analyzing My Project'}
                     </button>
                 </div>
             </div>

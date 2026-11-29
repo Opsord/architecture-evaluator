@@ -9,20 +9,20 @@ interface OptionSelectorProps {
 
 const OptionSelector: React.FC<OptionSelectorProps> = ({ value, onChange, disabled = false }) => {
     return (
-        <fieldset className="space-y-6" disabled={disabled}>
-            <legend className="text-2xl font-bold mb-6 text-primary select-none text-center">Select an option</legend>
+        <fieldset className="space-y-4" disabled={disabled}>
+            <legend className="text-xl font-bold mb-5 text-swamp-900 select-none text-center">Select an option</legend>
             <label
                 htmlFor="upload-zip"
-                className={`flex items-center gap-4 px-5 py-5 rounded-xl transition border-2 ${
+                className={`flex items-center gap-4 px-5 py-4 rounded-xl transition-colors border-2 ${
                     disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
                 } ${
                     value === 'zip'
-                        ? 'border-primary bg-bright-turquoise-50/60 shadow-lg'
-                        : 'border-gray-200 bg-white/60 hover:bg-gray-100/80'
+                        ? 'border-primary bg-bright-turquoise-50/80 shadow-md'
+                        : 'border-gray-border/70 bg-white/70 hover:bg-swamp-50'
                 }`}
             >
-                <FaFileArchive className="text-3xl text-primary" />
-                <span className="flex-1 text-lg font-medium">Upload project archive</span>
+                <FaFileArchive className="text-2xl text-primary-dark shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-base font-semibold text-swamp-900">Upload project archive</span>
                 <input
                     type="radio"
                     name="projectSource"
@@ -35,16 +35,16 @@ const OptionSelector: React.FC<OptionSelectorProps> = ({ value, onChange, disabl
             </label>
             <label
                 htmlFor="github-link"
-                className={`flex items-center gap-4 px-5 py-5 rounded-xl transition border-2 ${
+                className={`flex items-center gap-4 px-5 py-4 rounded-xl transition-colors border-2 ${
                     disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
                 } ${
                     value === 'github'
-                        ? 'border-primary bg-bright-turquoise-50/60 shadow-lg'
-                        : 'border-gray-200 bg-white/60 hover:bg-gray-100/80'
+                        ? 'border-primary bg-bright-turquoise-50/80 shadow-md'
+                        : 'border-gray-border/70 bg-white/70 hover:bg-swamp-50'
                 }`}
             >
-                <FaGithub className="text-3xl text-primary" />
-                <span className="flex-1 text-lg font-medium">Get from GitHub</span>
+                <FaGithub className="text-2xl text-primary-dark shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-base font-semibold text-swamp-900">Get from GitHub</span>
                 <input
                     type="radio"
                     name="projectSource"

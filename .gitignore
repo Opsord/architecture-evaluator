@@ -18,3 +18,10 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
+
+# Impeccable (local config & runtime artifacts; keep config.json, design.json, surfaces/, live/config.json, critique/ignore.md)
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/critique/snapshots/

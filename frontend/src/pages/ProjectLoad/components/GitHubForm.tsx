@@ -44,7 +44,7 @@ export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
             <div>
                 <label
                     htmlFor="github-repo-input"
-                    className="block text-lg font-semibold text-primary mb-2"
+                    className="block text-base font-semibold text-primary-dark mb-2"
                 >
                     GitHub repository URL
                 </label>
@@ -58,7 +58,7 @@ export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
                         clearError()
                         setRepoUrl(e.target.value)
                     }}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg text-base disabled:opacity-60"
+                    className="w-full px-4 py-3 border border-gray-border/80 rounded-lg text-base text-swamp-900 placeholder:text-swamp-700/60 bg-white focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
                 />
             </div>
             {errorMessage && (
@@ -72,10 +72,10 @@ export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
             <button
                 type="submit"
                 disabled={!repoUrl.trim() || isLoading}
-                className={`w-full py-4 text-xl rounded-lg font-bold transition text-white ${
+                className={`w-full py-3.5 text-lg rounded-xl font-bold transition-all duration-200 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                     !repoUrl.trim() || isLoading
                         ? 'bg-gray-400 cursor-not-allowed'
-                        : 'bg-gradient-to-r from-primary to-bright-turquoise-400 hover:scale-105 hover:shadow-xl'
+                        : 'bg-gradient-to-r from-primary to-bright-turquoise-400 cursor-pointer shadow-lg hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0'
                 }`}
             >
                 {isLoading ? 'Processing...' : 'Clone and Analyze'}

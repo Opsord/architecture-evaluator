@@ -42,8 +42,11 @@ const formatShortClassName = (dep: string): string => {
 const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> = ({ unit }) => {
     if (!unit) {
         return (
-            <div className="flex items-center justify-center h-full text-gray-500">
-                Select a class to see details.
+            <div className="flex flex-col items-center justify-center h-full px-6 text-center gap-1.5">
+                <p className="text-sm font-semibold text-swamp-900">No class selected</p>
+                <p className="text-xs text-swamp-700 leading-relaxed">
+                    Click any 3D block in the scene to inspect its metrics and dependencies.
+                </p>
             </div>
         );
     }
@@ -78,15 +81,15 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
         ].some((value) => value != null);
 
     return (
-        <div className="bg-white/30 backdrop-blur-md rounded-2xl p-7 text-[15px] h-full flex flex-col overflow-y-auto">
+        <div className="p-5 text-sm h-full flex flex-col overflow-y-auto text-swamp-900">
             {/* Header */}
-            <div className="mb-5">
-                <div className="text-2xl font-bold text-swamp-900 break-words">{classInstance.name ?? ""}</div>
+            <div className="mb-4 pb-3 border-b border-gray-border/80">
+                <div className="text-xl font-bold text-swamp-900 break-words leading-snug">{classInstance.name ?? ""}</div>
                 {packageName && (
-                    <div className="text-xs text-gray-500 break-all">{packageName}</div>
+                    <div className="text-xs text-swamp-700 break-all mt-0.5">{packageName}</div>
                 )}
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                    <div className="text-[15px] font-semibold text-primary">{classLayerAnnotation}</div>
+                <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-primary-dark">{classLayerAnnotation}</div>
                     {formattedFileType && (
                         <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-swamp-100 text-swamp-800 border border-swamp-200">
                             {formattedFileType}
@@ -106,32 +109,32 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
             </div>
 
             {/* Program Metrics */}
-            <div className="mb-5 pb-2 border-b border-gray-border">
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Program Metrics</div>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-                    <LabelWithTooltip label="LOC:" description={metricDescriptions.linesOfCode} />
-                    <div className="font-medium">{programMetrics.linesOfCode ?? classInstance.linesOfCode ?? 0}</div>
-                    <LabelWithTooltip label="Methods:" description={metricDescriptions.numberOfMethods} />
-                    <div className="font-medium">{programMetrics.numberOfMethods ?? classInstance.methods?.length ?? 0}</div>
-                    <LabelWithTooltip label="Statements:" description={metricDescriptions.sumOfExecutableStatements} />
-                    <div className="font-medium">{programMetrics.sumOfExecutableStatements ?? classInstance.statements?.length ?? 0}</div>
+            <div className="mb-4 pb-3 border-b border-gray-border/80">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Program Metrics</div>
+                <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+                    <LabelWithTooltip label="LOC" description={metricDescriptions.linesOfCode} />
+                    <div className="font-semibold tabular-nums text-right">{programMetrics.linesOfCode ?? classInstance.linesOfCode ?? 0}</div>
+                    <LabelWithTooltip label="Methods" description={metricDescriptions.numberOfMethods} />
+                    <div className="font-semibold tabular-nums text-right">{programMetrics.numberOfMethods ?? classInstance.methods?.length ?? 0}</div>
+                    <LabelWithTooltip label="Statements" description={metricDescriptions.sumOfExecutableStatements} />
+                    <div className="font-semibold tabular-nums text-right">{programMetrics.sumOfExecutableStatements ?? classInstance.statements?.length ?? 0}</div>
                 </div>
             </div>
 
             {/* Complexity */}
-            <div className="mb-5 pb-2 border-b border-gray-border">
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Complexity</div>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-                    <LabelWithTooltip label="CC:" description={metricDescriptions.approxMcCabeCC} />
-                    <div className="font-medium">{complexityMetrics.approxMcCabeCC ?? 0}</div>
-                    <LabelWithTooltip label="Max Method CC:" description={metricDescriptions.maxMethodMcCabeCC} />
-                    <div className="font-medium">
+            <div className="mb-4 pb-3 border-b border-gray-border/80">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Complexity</div>
+                <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+                    <LabelWithTooltip label="CC" description={metricDescriptions.approxMcCabeCC} />
+                    <div className="font-semibold tabular-nums text-right">{complexityMetrics.approxMcCabeCC ?? 0}</div>
+                    <LabelWithTooltip label="Max Method CC" description={metricDescriptions.maxMethodMcCabeCC} />
+                    <div className="font-semibold tabular-nums text-right">
                         {typeof complexityMetrics.maxMethodMcCabeCC === "number"
                             ? complexityMetrics.maxMethodMcCabeCC
                             : "0"}
                     </div>
-                    <LabelWithTooltip label="Improved CC:" description={metricDescriptions.improvedCC} />
-                    <div className="font-medium">
+                    <LabelWithTooltip label="Improved CC" description={metricDescriptions.improvedCC} />
+                    <div className="font-semibold tabular-nums text-right">
                         {typeof complexityMetrics.improvedCC === "number"
                             ? complexityMetrics.improvedCC.toFixed(3)
                             : "0.000"}
@@ -140,15 +143,15 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
             </div>
 
             {/* Coupling */}
-            <div className="mb-5 pb-2 border-b border-gray-border">
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Coupling</div>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-                    <LabelWithTooltip label="Ca (Afferent):" description={metricDescriptions.afferentCoupling} />
-                    <div className="font-medium">{couplingMetrics.afferentCoupling ?? 0}</div>
-                    <LabelWithTooltip label="Ce (Efferent):" description={metricDescriptions.efferentCoupling} />
-                    <div className="font-medium">{couplingMetrics.efferentCoupling ?? 0}</div>
-                    <LabelWithTooltip label="Instability:" description={metricDescriptions.instability} />
-                    <div className="font-medium">
+            <div className="mb-4 pb-3 border-b border-gray-border/80">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Coupling</div>
+                <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+                    <LabelWithTooltip label="Ca (Afferent)" description={metricDescriptions.afferentCoupling} />
+                    <div className="font-semibold tabular-nums text-right">{couplingMetrics.afferentCoupling ?? 0}</div>
+                    <LabelWithTooltip label="Ce (Efferent)" description={metricDescriptions.efferentCoupling} />
+                    <div className="font-semibold tabular-nums text-right">{couplingMetrics.efferentCoupling ?? 0}</div>
+                    <LabelWithTooltip label="Instability" description={metricDescriptions.instability} />
+                    <div className="font-semibold tabular-nums text-right">
                         {typeof couplingMetrics.instability === "number"
                             ? couplingMetrics.instability.toFixed(3)
                             : "0.000"}
@@ -157,27 +160,27 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
             </div>
 
             {/* Cohesion */}
-            <div className="mb-5 pb-2 border-b border-gray-border">
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Cohesion</div>
+            <div className="mb-4 pb-3 border-b border-gray-border/80">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Cohesion</div>
                 {hasCohesionMetrics ? (
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-1">
-                        <LabelWithTooltip label="LCOM1:" description={metricDescriptions.lackOfCohesion1} />
-                        <div className="font-medium">{cohesionMetrics.lackOfCohesion1 ?? "N/A"}</div>
-                        <LabelWithTooltip label="LCOM2:" description={metricDescriptions.lackOfCohesion2} />
-                        <div className="font-medium">{cohesionMetrics.lackOfCohesion2 ?? "N/A"}</div>
-                        <LabelWithTooltip label="LCOM3:" description={metricDescriptions.lackOfCohesion3} />
-                        <div className="font-medium">{cohesionMetrics.lackOfCohesion3 ?? "N/A"}</div>
-                        <LabelWithTooltip label="LCOM4:" description={metricDescriptions.lackOfCohesion4} />
-                        <div className="font-medium">{cohesionMetrics.lackOfCohesion4 ?? "N/A"}</div>
-                        <LabelWithTooltip label="LCOM5:" description={metricDescriptions.lackOfCohesion5} />
-                        <div className="font-medium">
+                    <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+                        <LabelWithTooltip label="LCOM1" description={metricDescriptions.lackOfCohesion1} />
+                        <div className="font-semibold tabular-nums text-right">{cohesionMetrics.lackOfCohesion1 ?? "N/A"}</div>
+                        <LabelWithTooltip label="LCOM2" description={metricDescriptions.lackOfCohesion2} />
+                        <div className="font-semibold tabular-nums text-right">{cohesionMetrics.lackOfCohesion2 ?? "N/A"}</div>
+                        <LabelWithTooltip label="LCOM3" description={metricDescriptions.lackOfCohesion3} />
+                        <div className="font-semibold tabular-nums text-right">{cohesionMetrics.lackOfCohesion3 ?? "N/A"}</div>
+                        <LabelWithTooltip label="LCOM4" description={metricDescriptions.lackOfCohesion4} />
+                        <div className="font-semibold tabular-nums text-right">{cohesionMetrics.lackOfCohesion4 ?? "N/A"}</div>
+                        <LabelWithTooltip label="LCOM5" description={metricDescriptions.lackOfCohesion5} />
+                        <div className="font-semibold tabular-nums text-right">
                             {typeof cohesionMetrics.lackOfCohesion5 === "number"
                                 ? cohesionMetrics.lackOfCohesion5.toFixed(3)
                                 : "N/A"}
                         </div>
                     </div>
                 ) : (
-                    <div className="text-sm text-gray-500 italic">
+                    <div className="text-xs text-swamp-700 italic">
                         N/A (not applicable for this type)
                     </div>
                 )}
@@ -185,34 +188,34 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
 
             {/* Dependencies */}
             <div>
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Classes that depend on this:</div>
-                <div className="flex flex-wrap gap-2 mb-3">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Classes that depend on this</div>
+                <div className="flex flex-wrap gap-1.5 mb-4">
                     {(classInstance.dependentClasses?.length ?? 0) > 0
                         ? classInstance.dependentClasses.map((dep: string) => (
                             <span
                                 key={dep}
                                 title={dep}
-                                className="bg-bright-turquoise-100 text-bright-turquoise-800 px-2 py-0.5 rounded-full text-xs font-medium border border-bright-turquoise-200 shadow-sm"
+                                className="bg-bright-turquoise-100 text-bright-turquoise-800 px-2 py-0.5 rounded-full text-xs font-medium border border-bright-turquoise-200"
                             >
-                    {formatShortClassName(dep)}
-                </span>
+                                {formatShortClassName(dep)}
+                            </span>
                         ))
-                        : <span className="text-gray-500 italic">No dependencies</span>
+                        : <span className="text-xs text-swamp-700 italic">No dependencies</span>
                     }
                 </div>
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Depends on:</div>
-                <div className="flex flex-wrap gap-2">
+                <div className="text-primary-dark font-semibold text-xs uppercase tracking-wide mb-2">Depends on</div>
+                <div className="flex flex-wrap gap-1.5">
                     {(classInstance.classDependencies?.length ?? 0) > 0
                         ? classInstance.classDependencies.map((dep: string) => (
                             <span
                                 key={dep}
                                 title={dep}
-                                className="bg-swamp-100 text-swamp-800 px-2 py-0.5 rounded-full text-xs font-medium border border-swamp-200 shadow-sm"
+                                className="bg-swamp-100 text-swamp-800 px-2 py-0.5 rounded-full text-xs font-medium border border-swamp-200"
                             >
-                    {formatShortClassName(dep)}
-                </span>
+                                {formatShortClassName(dep)}
+                            </span>
                         ))
-                        : <span className="text-gray-500 italic">No dependencies</span>
+                        : <span className="text-xs text-swamp-700 italic">No dependencies</span>
                     }
                 </div>
             </div>

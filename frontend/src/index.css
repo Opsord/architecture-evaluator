@@ -65,3 +65,8 @@
 .animate-fadeIn {
   animation: fadeIn 0.3s ease-out;
 }
+
+::selection {
+  background-color: var(--color-swamp-200);
+  color: var(--color-swamp-950);
+}

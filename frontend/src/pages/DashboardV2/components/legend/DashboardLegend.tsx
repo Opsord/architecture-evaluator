@@ -25,16 +25,16 @@ const lineLegend = [
 
 const DashboardLegend: React.FC = () => (
     <div
-        className="relative flex flex-col p-2 w-full h-full bg-gradient-to-br from-bright-turquoise-50 to-white rounded-xl shadow-inner border border-gray-200 overflow-y-auto"
+        className="relative flex flex-col p-3 w-full h-full bg-gradient-to-br from-bright-turquoise-50/70 to-white overflow-y-auto"
         style={{ fontSize: "0.75rem" }}
     >
         {/* Header */}
-        <div className="font-bold text-xl text-primary mb-3 text-center tracking-wide">Legend</div>
+        <div className="font-bold text-lg text-swamp-900 mb-3 text-center tracking-tight">Legend</div>
 
         {/* Cyclomatic Complexity */}
-        <div className="mb-4 bg-white/60 rounded-lg p-3 border border-gray-200">
-            <div className="font-bold text-bright-turquoise-600 mb-2 text-base text-center">Color</div>
-            <div className="font-semibold text-gray-700 mb-2 text-sm text-center">Cyclomatic Complexity</div>
+        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
+            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Color</div>
+            <div className="font-semibold text-swamp-800 mb-2 text-xs text-center">Cyclomatic Complexity</div>
             <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col items-center">
                     <div className="w-6 h-4 bg-green-400 rounded border border-green-500 mb-1"></div>
@@ -60,8 +60,8 @@ const DashboardLegend: React.FC = () => (
         </div>
 
         {/* Shape and Vibration combined */}
-        <div className="mb-4 bg-white/60 rounded-lg p-3 border border-gray-200">
-            <div className="font-bold text-bright-turquoise-600 mb-2 text-base text-center">Shape & Motion</div>
+        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
+            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Shape & Motion</div>
 
             {/* Shape: Cohesion */}
             <div className="mb-3">
@@ -191,8 +191,8 @@ const DashboardLegend: React.FC = () => (
         </div>
 
         {/* Selection States */}
-        <div className="mb-4 bg-white/60 rounded-lg p-3 border border-gray-200">
-            <div className="font-bold text-bright-turquoise-600 mb-2 text-base text-center">Selection</div>
+        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
+            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Selection</div>
             <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col items-center">
                     <div style={{
@@ -244,8 +244,8 @@ const DashboardLegend: React.FC = () => (
         </div>
 
         {/* Dependency Lines */}
-        <div className="bg-white/60 rounded-lg p-3 border border-gray-200">
-            <div className="font-bold text-bright-turquoise-600 mb-2 text-base text-center">Dependencies</div>
+        <div className="bg-white/80 rounded-lg p-3 border border-gray-border/70">
+            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Dependencies</div>
             <div className="space-y-2">
                 {lineLegend.map(({ label, sublabel, color }) => (
                     <div key={label} className="flex flex-col items-center text-center">
