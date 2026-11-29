@@ -16,4 +16,5 @@ public class ClassAnalysisInstance {
     private ComplexityMetricsDTO complexityMetrics; // Generated from ClassInstance
     private CouplingMetricsDTO couplingMetrics;
     private CohesionMetricsDTO cohesionMetrics; // Generated from ClassInstance
+    private ArchitecturalSignalsDTO architecturalSignals;
 }

@@ -34,7 +34,7 @@ In **DEV only**, `ProjectContext` dynamically imports `src/services/MockData/res
 - Tailwind CSS v4 via `@tailwindcss/vite`.
 - Prefer extending current canvas components over new 3D libraries.
 - `useFrame`: no `Math.random` and no `setState` per frame. Cube vibration uses a sine offset. Keep vibration **on by default**.
-- Draw dependency lines only when a cube is selected (`DependencyLinesLayer`). Related-class colors are selection, not hover.
+- Dependency lines (`DependencyLinesLayer`) support `Auto`, `All`, `Violations` (Hexagonal only), and `Selected` visibility modes; in `Auto`, small graphs (`<= 80` edges) show dimmed background lines while large graphs avoid clutter until a cube is selected (or show only violations in Hexagonal view). Related-class colors are selection, not hover.
 - Do not lift cube hover to `CompUnitsScene`. Line hover stays inside `DependencyLinesLayer`.
 - Cube materials are opaque unless dimmed. Layer boxes must not steal raycasts. Layer names are a CSS overlay, not `Html` in the canvas.
 - `Canvas frameloop` is `"always"` while vibration is on and the tab is visible, and `"demand"` when vibration is off or the tab is hidden.

@@ -1,5 +1,6 @@
 import React from "react";
 import type { ProcessedClassInstance } from "../../../../types/ProcessedClassInstance.ts";
+import { inferHexagonalRole } from "../canvas/layouts/sceneLayouts.ts";
 
 const metricDescriptions = {
     linesOfCode: "Lines of Code: Total number of lines in this class.",
@@ -21,13 +22,15 @@ const metricDescriptions = {
 const LabelWithTooltip: React.FC<{ label: string; description: string }> = ({ label, description }) => (
     <span className="flex items-center gap-1">
         {label}
-        <span
-            className="text-xs text-gray-400 cursor-help"
+        <button
+            type="button"
+            className="text-xs text-gray-600 cursor-help rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-swamp-500"
             title={description}
-            style={{ borderBottom: "1px dotted #888" }}
+            aria-label={description}
+            style={{ borderBottom: "1px dotted #666" }}
         >
             ?
-        </span>
+        </button>
     </span>
 );
 
@@ -39,7 +42,7 @@ const formatShortClassName = (dep: string): string => {
 const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> = ({ unit }) => {
     if (!unit) {
         return (
-            <div className="flex items-center justify-center h-full text-gray-400">
+            <div className="flex items-center justify-center h-full text-gray-500">
                 Select a class to see details.
             </div>
         );
@@ -58,6 +61,12 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
     const complexityMetrics = analysis.complexityMetrics ?? {};
     const couplingMetrics = analysis.couplingMetrics ?? {};
     const cohesionMetrics = analysis.cohesionMetrics ?? null;
+    const architecturalSignals = analysis.architecturalSignals ?? null;
+    const effectiveHexRole = inferHexagonalRole(unit);
+    const formattedHexRole =
+        effectiveHexRole && effectiveHexRole !== "UNKNOWN"
+            ? effectiveHexRole.replace(/_/g, " ")
+            : null;
     const hasCohesionMetrics =
         cohesionMetrics != null &&
         [
@@ -72,7 +81,7 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
         <div className="bg-white/30 backdrop-blur-md rounded-2xl p-7 text-[15px] h-full flex flex-col overflow-y-auto">
             {/* Header */}
             <div className="mb-5">
-                <div className="text-2xl font-bold text-swamp-900">{classInstance.name ?? ""}</div>
+                <div className="text-2xl font-bold text-swamp-900 break-words">{classInstance.name ?? ""}</div>
                 {packageName && (
                     <div className="text-xs text-gray-500 break-all">{packageName}</div>
                 )}
@@ -81,6 +90,16 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
                     {formattedFileType && (
                         <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-swamp-100 text-swamp-800 border border-swamp-200">
                             {formattedFileType}
+                        </span>
+                    )}
+                    {formattedHexRole && formattedHexRole !== "UNKNOWN" && (
+                        <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                            {formattedHexRole}
+                        </span>
+                    )}
+                    {architecturalSignals?.domainPure && (
+                        <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            Pure Domain
                         </span>
                     )}
                 </div>
@@ -166,7 +185,7 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
 
             {/* Dependencies */}
             <div>
-                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Classes that depends on this:</div>
+                <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Classes that depend on this:</div>
                 <div className="flex flex-wrap gap-2 mb-3">
                     {(classInstance.dependentClasses?.length ?? 0) > 0
                         ? classInstance.dependentClasses.map((dep: string) => (
@@ -178,7 +197,7 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
                     {formatShortClassName(dep)}
                 </span>
                         ))
-                        : <span className="text-gray-400 italic">No dependencies</span>
+                        : <span className="text-gray-500 italic">No dependencies</span>
                     }
                 </div>
                 <div className="text-primary font-semibold text-xs mb-2 tracking-wide">Depends on:</div>
@@ -193,7 +212,7 @@ const ProcessedClassInfoCard: React.FC<{ unit: ProcessedClassInstance | null }> 
                     {formatShortClassName(dep)}
                 </span>
                         ))
-                        : <span className="text-gray-400 italic">No dependencies</span>
+                        : <span className="text-gray-500 italic">No dependencies</span>
                     }
                 </div>
             </div>

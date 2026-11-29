@@ -1,129 +1,162 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { BufferGeometry, Color, Float32BufferAttribute } from "three";
 import DependencyLine from "../elements/DependencyLine.tsx";
-import type { CompUnitVisual } from "../CompUnitsScene.tsx";
-import { LayerAnnotation } from "../../../../../types/class/LayerAnnotation.ts";
-import type { ProcessedClassInstance } from "../../../../../types/ProcessedClassInstance.ts";
+import { isHexagonalViolation } from "../layouts/index.ts";
+import type { CubeRingInfo, DependencyEdge } from "../layouts/types.ts";
+
+export type LineVisibilityMode = "auto" | "all" | "violations" | "focus";
 
 interface DependencyLinesLayerProps {
-    cubes: CompUnitVisual[];
-    classPosMap: Record<string, [number, number, number]>;
+    allEdges: DependencyEdge[];
     selectedCube: string | null;
-    selectedUnit?: ProcessedClassInstance | null;
-}
-
-function shouldShowDependencyLine(
-    sourceCube: CompUnitVisual,
-    targetCube: CompUnitVisual | undefined,
-): boolean {
-    if (!targetCube) return false;
-    const sourceLayer = sourceCube.data.classInstance.layerAnnotation;
-    const targetLayer = targetCube.data.classInstance.layerAnnotation;
-    return (
-        sourceLayer !== LayerAnnotation.TESTING &&
-        targetLayer !== LayerAnnotation.TESTING
-    );
-}
-
-interface DependencyEdge {
-    key: string;
-    source: string;
-    target: string;
-    sourceLabel: string;
-    targetLabel: string;
-    from: [number, number, number];
-    to: [number, number, number];
+    ringByCubeId?: Record<string, CubeRingInfo>;
+    lineVisibility?: LineVisibilityMode;
+    arcDirection?: "front" | "up";
 }
 
 interface RenderDependencyEdge extends DependencyEdge {
     direction: "incoming" | "outgoing" | "other";
+    isViolation: boolean;
+    violationMessage?: string;
+    bidirectional: boolean;
 }
 
+const DENSE_EDGE_THRESHOLD = 80;
+const BATCH_EDGE_THRESHOLD = 200;
+const noopRaycast = () => {};
+const BATCH_DEFAULT_COLOR = new Color("#17474a");
+const BATCH_VIOLATION_COLOR = new Color("#e53935");
+
+const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection: "front" | "up" }> =
+    React.memo(({ lines, arcDirection }) => {
+        const geometry = useMemo(() => {
+            const geom = new BufferGeometry();
+            const positions: number[] = [];
+            const colors: number[] = [];
+
+            for (const line of lines) {
+                const [fx, fy, fz] = line.from;
+                const [tx, ty, tz] = line.to;
+                const mx = (fx + tx) / 2;
+                const my =
+                    arcDirection === "up"
+                        ? Math.max(fy, ty) + 6
+                        : (fy + ty) / 2 - 1.5;
+                const mz = arcDirection === "up" ? (fz + tz) / 2 : (fz + tz) / 2 + 1.5;
+
+                const col = line.isViolation ? BATCH_VIOLATION_COLOR : BATCH_DEFAULT_COLOR;
+                positions.push(fx, fy, fz, mx, my, mz, mx, my, mz, tx, ty, tz);
+                colors.push(
+                    col.r, col.g, col.b,
+                    col.r, col.g, col.b,
+                    col.r, col.g, col.b,
+                    col.r, col.g, col.b,
+                );
+            }
+
+            geom.setAttribute("position", new Float32BufferAttribute(positions, 3));
+            geom.setAttribute("color", new Float32BufferAttribute(colors, 3));
+            return geom;
+        }, [lines, arcDirection]);
+
+        useEffect(() => {
+            return () => {
+                geometry.dispose();
+            };
+        }, [geometry]);
+
+        return (
+            <lineSegments geometry={geometry} raycast={noopRaycast} renderOrder={-1}>
+                <lineBasicMaterial vertexColors={true} transparent={true} opacity={0.35} />
+            </lineSegments>
+        );
+    });
+
 const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
-    cubes,
-    classPosMap,
+    allEdges,
     selectedCube,
+    ringByCubeId,
+    lineVisibility = "auto",
+    arcDirection = "front",
 }) => {
     const [hoveredLine, setHoveredLine] = useState<string | null>(null);
 
     useEffect(() => {
         setHoveredLine(null);
-    }, [selectedCube]);
+    }, [selectedCube, lineVisibility, allEdges]);
 
-    const cubeById = useMemo(() => {
-        const map = new Map<string, CompUnitVisual>();
-        for (const cube of cubes) {
-            map.set(cube.id, cube);
-        }
-        return map;
-    }, [cubes]);
-
-    const allEdges = useMemo(() => {
-        const result: DependencyEdge[] = [];
-        const seen = new Set<string>();
-
-        const addEdge = (sourceCube: CompUnitVisual, targetCube: CompUnitVisual) => {
-            if (sourceCube.id === targetCube.id) return;
-            if (!shouldShowDependencyLine(sourceCube, targetCube)) return;
-            const from = classPosMap[sourceCube.id];
-            const to = classPosMap[targetCube.id];
-            if (!from || !to) return;
-            const key = `${sourceCube.id}->${targetCube.id}`;
-            if (seen.has(key)) return;
-            seen.add(key);
-            result.push({
-                key,
-                source: sourceCube.id,
-                target: targetCube.id,
-                sourceLabel: sourceCube.displayName,
-                targetLabel: targetCube.displayName,
-                from,
-                to,
-            });
-        };
-
-        for (const cube of cubes) {
-            const deps = cube.data.classInstance.classDependencies ?? [];
-            for (const depId of deps) {
-                const depCube = cubeById.get(depId);
-                if (depCube) {
-                    addEdge(depCube, cube);
-                }
-            }
-
-            const dependents = cube.data.classInstance.dependentClasses ?? [];
-            for (const dependentId of dependents) {
-                const dependentCube = cubeById.get(dependentId);
-                if (dependentCube) {
-                    addEdge(cube, dependentCube);
-                }
-            }
-        }
-
-        return result;
-    }, [cubes, classPosMap, cubeById]);
+    const edgeKeySet = useMemo(() => new Set(allEdges.map((edge) => edge.key)), [allEdges]);
 
     const lines = useMemo<RenderDependencyEdge[]>(() => {
+        const annotate = (
+            edge: DependencyEdge,
+            direction: "incoming" | "outgoing" | "other",
+        ): RenderDependencyEdge => {
+            const sourceRing = ringByCubeId?.[edge.source];
+            const targetRing = ringByCubeId?.[edge.target];
+            const isViolation = isHexagonalViolation(sourceRing, targetRing);
+            const directionPrefix =
+                direction === "outgoing"
+                    ? "Outgoing violation"
+                    : direction === "incoming"
+                        ? "Incoming violation"
+                        : "Violation";
+            const violationMessage =
+                isViolation && sourceRing && targetRing
+                    ? `${directionPrefix}: "${edge.targetLabel}" (${targetRing.ringLabel}) depends on "${edge.sourceLabel}" (${sourceRing.ringLabel})`
+                    : undefined;
+            const bidirectional = edgeKeySet.has(`${edge.target}->${edge.source}`);
+            return { ...edge, direction, isViolation, violationMessage, bidirectional };
+        };
+
         if (!selectedCube) {
-            return allEdges.map((edge) => ({
-                ...edge,
-                direction: "other",
-            }));
+            const normalizedVisibility: LineVisibilityMode =
+                lineVisibility === "violations" && !ringByCubeId ? "auto" : lineVisibility;
+
+            const effectiveMode: Exclude<LineVisibilityMode, "auto"> =
+                normalizedVisibility !== "auto"
+                    ? normalizedVisibility
+                    : allEdges.length > DENSE_EDGE_THRESHOLD
+                        ? ringByCubeId
+                            ? "violations"
+                            : "focus"
+                        : "all";
+
+            if (effectiveMode === "focus") {
+                return [];
+            }
+
+            const annotated = allEdges.map((edge) => annotate(edge, "other"));
+            if (effectiveMode === "violations") {
+                return annotated.filter((edge) => edge.isViolation);
+            }
+            return annotated;
         }
 
         const result: RenderDependencyEdge[] = [];
         for (const edge of allEdges) {
             if (edge.target === selectedCube) {
-                result.push({ ...edge, direction: "outgoing" });
+                result.push(annotate(edge, "outgoing"));
             } else if (edge.source === selectedCube) {
-                result.push({ ...edge, direction: "incoming" });
+                result.push(annotate(edge, "incoming"));
             }
         }
+        if (lineVisibility === "violations" && ringByCubeId) {
+            return result.filter((edge) => edge.isViolation);
+        }
         return result;
-    }, [allEdges, selectedCube]);
+    }, [allEdges, edgeKeySet, lineVisibility, ringByCubeId, selectedCube]);
 
     if (lines.length === 0) {
         return null;
     }
+
+    // Batch massive unselected edge sets into a single non-raycasted draw call to keep 60fps
+    if (!selectedCube && lines.length > BATCH_EDGE_THRESHOLD) {
+        return <BatchedDenseLines lines={lines} arcDirection={arcDirection} />;
+    }
+
+    const isDense = lines.length > DENSE_EDGE_THRESHOLD;
 
     return (
         <>
@@ -140,6 +173,11 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
                     isConnected={selectedCube !== null && (selectedCube === line.source || selectedCube === line.target)}
                     setHoveredLine={setHoveredLine}
                     direction={line.direction}
+                    isViolation={line.isViolation}
+                    violationMessage={line.violationMessage}
+                    dense={isDense}
+                    bidirectional={line.bidirectional}
+                    arcDirection={arcDirection}
                 />
             ))}
         </>

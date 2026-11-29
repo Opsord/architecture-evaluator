@@ -22,6 +22,7 @@ public class ClassAnalysisService {
     private final ComplexityMetricsService complexityMetricsService;
     private final CouplingMetricsService couplingMetricsService;
     private final CohesionMetricsService cohesionMetricsService;
+    private final ArchitecturalSignalsService architecturalSignalsService;
 
     /**
      * Analyzes a {@link ClassInstance} and generates a {@link ClassAnalysisInstance}
@@ -44,6 +45,8 @@ public class ClassAnalysisService {
         classAnalysisInstance.setCouplingMetrics(couplingMetricsService.calculateCouplingMetrics(classInstance));
         classAnalysisInstance.setCohesionMetrics(cohesionMetricsService.calculateCohesionMetrics(classInstance));
         classAnalysisInstance.setClassifiedDependencies(classifiedDependencies);
+        classAnalysisInstance.setArchitecturalSignals(
+                architecturalSignalsService.analyzeSignals(classInstance, classifiedDependencies));
         return classAnalysisInstance;
     }
 }

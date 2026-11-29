@@ -8,6 +8,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.parser.servic
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.file_instance.FileInstanceService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.FileAnalysisService;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.gradle.GradleFileInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.pom.PomFileInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.GradleScannerService;
@@ -41,6 +42,7 @@ public class OrchestratorService {
     private final SrcScannerService srcScannerService;
     private final FileAnalysisService analysisService;
     private final FileInstanceService fileInstanceService;
+    private final ArchitecturalSignalsService architecturalSignalsService;
 
     public ProjectAnalysisInstance orchestrateProjectAnalysis(String projectPath) throws IOException {
         logger.info("Starting orchestration for project");
@@ -72,6 +74,7 @@ public class OrchestratorService {
                 fileInstances,
                 pomFileInstance,
                 gradleFileInstance);
+        architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
 
         ProjectAnalysisInstance projectAnalysisInstance = organizeProjectAnalysis(processedClasses);
         projectAnalysisInstance.setProjectName(projectRoot.getName());

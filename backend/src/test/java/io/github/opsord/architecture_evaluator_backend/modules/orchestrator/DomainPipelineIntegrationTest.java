@@ -18,6 +18,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ImportCategory;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.ClassAnalysisService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.FileAnalysisService;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.CohesionMetricsService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ComplexityMetricsService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.CouplingMetricsService;
@@ -66,14 +67,20 @@ class DomainPipelineIntegrationTest {
         ComplexityMetricsService complexityMetricsService = new ComplexityMetricsService();
         CouplingMetricsService couplingMetricsService = new CouplingMetricsService();
         CohesionMetricsService cohesionMetricsService = new CohesionMetricsService();
+        ArchitecturalSignalsService architecturalSignalsService = new ArchitecturalSignalsService();
         ClassAnalysisService classAnalysisService = new ClassAnalysisService(
-                programMetricsService, complexityMetricsService, couplingMetricsService, cohesionMetricsService);
+                programMetricsService,
+                complexityMetricsService,
+                couplingMetricsService,
+                cohesionMetricsService,
+                architecturalSignalsService);
         ImportClassifierService importClassifierService = new ImportClassifierService();
         FileAnalysisService fileAnalysisService = new FileAnalysisService(classAnalysisService, importClassifierService);
 
         orchestratorService = new OrchestratorService(
                 scannerService, pomScannerService, gradleScannerService,
-                srcScannerService, fileAnalysisService, fileInstanceService);
+                srcScannerService, fileAnalysisService, fileInstanceService,
+                architecturalSignalsService);
     }
 
     @Test

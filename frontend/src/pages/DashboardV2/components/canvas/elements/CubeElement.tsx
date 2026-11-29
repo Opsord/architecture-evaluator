@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Edges, Html } from "@react-three/drei";
-import { BoxGeometry, Group } from "three";
-import { useFrame } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
+import { BoxGeometry, EdgesGeometry, Group } from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { ProcessedClassInstance } from "../../../../../types/ProcessedClassInstance.ts";
 import { getFileTypeTexture } from "./fileTypeTextures.ts";
 
@@ -23,7 +23,9 @@ const DEFORMATION_FACTOR = 0.4;
 const VIBRATION_FACTOR = 0.1;
 
 const UNIT_BOX_GEOMETRY = new BoxGeometry(1, 1, 1);
+const UNIT_EDGES_GEOMETRY = new EdgesGeometry(UNIT_BOX_GEOMETRY, 15);
 const UNIT_SCALE: [number, number, number] = [1, 1, 1];
+const noopRaycast = () => {};
 
 function hashLabel(label: string): number {
     let hash = 0;
@@ -36,6 +38,17 @@ function hashLabel(label: string): number {
 function seededUnit(seed: number): number {
     const x = Math.sin(seed) * 10000;
     return x - Math.floor(x);
+}
+
+function hashVertexPosition(seed: number, x: number, y: number, z: number): number {
+    const qx = Math.round(x * 1000);
+    const qy = Math.round(y * 1000);
+    const qz = Math.round(z * 1000);
+    let h = seed;
+    h = Math.imul(h ^ qx, 0x27d4eb2d);
+    h = Math.imul(h ^ qy, 0x165667b1);
+    h = Math.imul(h ^ qz, 0x9e3779b1);
+    return h;
 }
 
 function getDeformedBoxGeometry(
@@ -53,10 +66,14 @@ function getDeformedBoxGeometry(
         const x = position.getX(i);
         const y = position.getY(i);
         const z = position.getZ(i);
-        const spike = 1 + seededUnit(seed + i) * spikeStrength;
+        const vertexSeed = hashVertexPosition(seed, x, y, z);
+        const spike = 1 + seededUnit(vertexSeed) * spikeStrength;
         position.setXYZ(i, x * spike, y * spike, z * spike);
     }
     position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
     return geometry;
 }
 
@@ -70,6 +87,34 @@ function getCCColor(cc: number): string {
     }
     return "rgb(204,11,11)";
 }
+
+interface VibrationDriverProps {
+    groupRef: React.RefObject<Group | null>;
+    position: [number, number, number];
+    instability: number;
+    phase: number;
+}
+
+const VibrationDriver: React.FC<VibrationDriverProps> = ({
+    groupRef,
+    position,
+    instability,
+    phase,
+}) => {
+    useFrame((state) => {
+        if (!groupRef.current) {
+            return;
+        }
+        const amplitude = VIBRATION_FACTOR * Math.pow(Math.min(instability, 0.99), 2);
+        const t = state.clock.elapsedTime + phase;
+        groupRef.current.position.set(
+            position[0] + Math.sin(t * 13) * amplitude,
+            position[1] + Math.sin(t * 17) * amplitude,
+            position[2] + Math.sin(t * 19) * amplitude,
+        );
+    });
+    return null;
+};
 
 interface CubeProps {
     id: string;
@@ -89,7 +134,7 @@ const CubeElement: React.FC<CubeProps> = ({
     id,
     position,
     label,
-    size = [1, 1, 1],
+    size = UNIT_SCALE,
     unit,
     onSelect,
     isSelected,
@@ -99,6 +144,7 @@ const CubeElement: React.FC<CubeProps> = ({
     vibrationEnabled = true,
 }) => {
     const [hovered, setHovered] = useState(false);
+    const invalidate = useThree((state) => state.invalidate);
 
     const fileType = unit?.classInstance?.javaFileType;
     const typeTexture = useMemo(() => getFileTypeTexture(fileType), [fileType]);
@@ -111,31 +157,27 @@ const CubeElement: React.FC<CubeProps> = ({
     const shouldVibrate = vibrationEnabled && Math.min(instability, 0.99) > 0.1;
     const phase = useMemo(() => hashLabel(id) * 0.001, [id]);
 
+    const posX = position[0];
+    const posY = position[1];
+    const posZ = position[2];
+
     useEffect(() => {
         if (!shouldVibrate && groupRef.current) {
-            groupRef.current.position.set(position[0], position[1], position[2]);
+            groupRef.current.position.set(posX, posY, posZ);
+            invalidate();
         }
-    }, [shouldVibrate, position]);
+    }, [shouldVibrate, posX, posY, posZ, invalidate]);
 
-    useFrame((state) => {
-        if (!groupRef.current || !shouldVibrate) {
-            return;
-        }
-        const amplitude = VIBRATION_FACTOR * Math.pow(Math.min(instability, 0.99), 2);
-        const t = state.clock.elapsedTime + phase;
-        groupRef.current.position.set(
-            position[0] + Math.sin(t * 13) * amplitude,
-            position[1] + Math.sin(t * 17) * amplitude,
-            position[2] + Math.sin(t * 19) * amplitude,
-        );
-    });
+    const sizeX = size[0];
+    const sizeY = size[1];
+    const sizeZ = size[2];
 
     const geometry = useMemo(() => {
         if (lcom <= 0) {
             return UNIT_BOX_GEOMETRY;
         }
-        return getDeformedBoxGeometry(size, lcom, hashLabel(id));
-    }, [size, lcom, id]);
+        return getDeformedBoxGeometry([sizeX, sizeY, sizeZ], lcom, hashLabel(id));
+    }, [sizeX, sizeY, sizeZ, lcom, id]);
 
     useEffect(() => {
         if (geometry === UNIT_BOX_GEOMETRY) {
@@ -154,6 +196,14 @@ const CubeElement: React.FC<CubeProps> = ({
 
     return (
         <group ref={groupRef} position={position}>
+            {shouldVibrate && (
+                <VibrationDriver
+                    groupRef={groupRef}
+                    position={position}
+                    instability={instability}
+                    phase={phase}
+                />
+            )}
             <mesh
                 geometry={geometry}
                 scale={lcom <= 0 ? size : UNIT_SCALE}
@@ -173,20 +223,33 @@ const CubeElement: React.FC<CubeProps> = ({
                     map={typeTexture}
                     transparent={!!dimmed}
                     opacity={dimmed ? OPACITY_DIMMED : 1}
+                    depthWrite={!dimmed}
                 />
-                {typeTexture && !dimmed && <Edges threshold={15} color="#0b2e31" />}
             </mesh>
+            {typeTexture && lcom <= 0 && (
+                <lineSegments
+                    visible={!dimmed}
+                    scale={size}
+                    geometry={UNIT_EDGES_GEOMETRY}
+                    raycast={noopRaycast}
+                >
+                    <lineBasicMaterial color="#0b2e31" />
+                </lineSegments>
+            )}
             {(hovered || isSelected) && (
-                <Html position={[0, size[1] / 2 + 0.7, 0]}>
-                    <div style={{
-                        background: "white",
-                        color: "#17474a",
-                        padding: "2px 6px",
-                        borderRadius: "4px",
-                        fontSize: "0.8rem",
-                        boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-                        whiteSpace: "nowrap",
-                    }}>
+                <Html position={[0, sizeY / 2 + 0.7, 0]} style={{ pointerEvents: "none" }}>
+                    <div
+                        style={{
+                            pointerEvents: "none",
+                            background: "white",
+                            color: "#17474a",
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                            fontSize: "0.8rem",
+                            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                            whiteSpace: "nowrap",
+                        }}
+                    >
                         {fileType && FILE_TYPE_STEREOTYPE[fileType] && (
                             <span style={{ fontSize: "0.7rem", color: "#0e6b70", marginRight: "4px", fontWeight: 600 }}>
                                 {FILE_TYPE_STEREOTYPE[fileType]}
@@ -201,8 +264,8 @@ const CubeElement: React.FC<CubeProps> = ({
 };
 
 function cubePropsEqual(prev: CubeProps, next: CubeProps): boolean {
-    const prevSize = prev.size ?? [1, 1, 1];
-    const nextSize = next.size ?? [1, 1, 1];
+    const prevSize = prev.size ?? UNIT_SCALE;
+    const nextSize = next.size ?? UNIT_SCALE;
     return (
         prev.id === next.id &&
         prev.label === next.label &&

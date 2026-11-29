@@ -1,16 +1,24 @@
 import { OrbitControls } from "@react-three/drei";
 import React from "react";
+import type { CameraPreset } from "../layouts/types.ts";
 
-const CameraControls: React.FC = () => (
-    <OrbitControls
-        makeDefault
-        enableRotate={true}
-        enablePan={true}
-        enableZoom={true}
-        maxPolarAngle={Math.PI / 2}
-        minPolarAngle={Math.PI / 2}
-        screenSpacePanning={true}
-    />
-);
+interface CameraControlsProps {
+    cameraPreset: CameraPreset;
+}
 
-export default CameraControls;
+const CameraControls: React.FC<CameraControlsProps> = ({ cameraPreset }) => {
+    const isIsometric = cameraPreset === "isometric";
+    return (
+        <OrbitControls
+            makeDefault
+            enableRotate={true}
+            enablePan={true}
+            enableZoom={true}
+            minPolarAngle={isIsometric ? 0.05 : Math.PI / 6}
+            maxPolarAngle={isIsometric ? Math.PI / 2 - 0.05 : (5 * Math.PI) / 6}
+            screenSpacePanning={true}
+        />
+    );
+};
+
+export default React.memo(CameraControls);

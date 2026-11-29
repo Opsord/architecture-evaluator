@@ -10,7 +10,17 @@ const lineLegend = [
         label: "Incoming",
         sublabel: "(Another depends on selected)",
         color: "#ffb347",
-    }
+    },
+    {
+        label: "Dependency",
+        sublabel: "(Background connection when unselected)",
+        color: "#17474a",
+    },
+    {
+        label: "Violation",
+        sublabel: "(Inner ring depends on outer ring in Hexagonal view)",
+        color: "#e53935",
+    },
 ];
 
 const DashboardLegend: React.FC = () => (
@@ -162,7 +172,7 @@ const DashboardLegend: React.FC = () => (
                     </div>
                     <div className="flex flex-col items-center">
                         <div
-                            className="w-3 h-3 bg-primary rounded-full mb-1"
+                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
                             style={{ animation: 'vibrate 0.6s infinite' }}
                         ></div>
                         <span className="text-xs text-gray-700 text-center">Medium</span>
@@ -170,7 +180,7 @@ const DashboardLegend: React.FC = () => (
                     </div>
                     <div className="flex flex-col items-center">
                         <div
-                            className="w-3 h-3 bg-primary rounded-full mb-1"
+                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
                             style={{ animation: 'vibrate 0.2s infinite' }}
                         ></div>
                         <span className="text-xs text-gray-700 text-center">Unstable</span>

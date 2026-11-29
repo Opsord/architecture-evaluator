@@ -34,7 +34,7 @@ export interface ClassInstance {
     usedClasses: string[];
     classDependencies: string[];
     dependentClasses: string[];
-    genericUsages: GenericUsageInstance[];
+    genericUsages?: GenericUsageInstance[] | null;
 
     // --- Exception handling blocks (try/catch) ---
     exceptionHandling: ExceptionHandlingInstance[];

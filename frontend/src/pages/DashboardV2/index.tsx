@@ -3,6 +3,8 @@ import { useProjectContext } from "../../context/ProjectContext";
 import { useNavigation } from "../../context/NavigationContext";
 import { IS_DEMO_MODE } from "../../config/demo";
 import CompUnitsScene from "./components/canvas/CompUnitsScene.tsx";
+import { suggestDefaultLayout } from "./components/canvas/layouts/sceneLayouts.ts";
+import type { SceneLayoutMode } from "./components/canvas/layouts/sceneLayouts.ts";
 import ProcessedClassInfoCard from "./components/info/ProcessedClassInfoCard.tsx";
 import DashboardLegend from "./components/legend/DashboardLegend.tsx";
 import CanvasNavigationTips from "./components/navigation/CanvasNavigationTips.tsx";
@@ -14,11 +16,32 @@ const DashboardV2: React.FC = () => {
     const [selectedCube, setSelectedCube] = useState<string | null>(null);
     const [selectedUnit, setSelectedUnit] = useState<ProcessedClassInstance | null>(null);
     const [vibrationEnabled, setVibrationEnabled] = useState(true);
+    const [layoutMode, setLayoutMode] = useState<SceneLayoutMode>(() =>
+        projectData ? suggestDefaultLayout(projectData) : "layers",
+    );
 
     useEffect(() => {
         setSelectedCube(null);
         setSelectedUnit(null);
+        if (projectData) {
+            setLayoutMode(suggestDefaultLayout(projectData));
+            const totalClasses =
+                (projectData.controllers?.length ?? 0) +
+                (projectData.services?.length ?? 0) +
+                (projectData.repositories?.length ?? 0) +
+                (projectData.entities?.length ?? 0) +
+                (projectData.documents?.length ?? 0) +
+                (projectData.otherClasses?.length ?? 0) +
+                (projectData.testClasses?.length ?? 0);
+            setVibrationEnabled(totalClasses <= 250);
+        }
     }, [projectData]);
+
+    const handleLayoutModeChange = useCallback((mode: SceneLayoutMode) => {
+        setLayoutMode(mode);
+        setSelectedCube(null);
+        setSelectedUnit(null);
+    }, []);
 
     const handleSelectCube = useCallback(
         (name: string | null, unit: ProcessedClassInstance | null) => {
@@ -89,6 +112,8 @@ const DashboardV2: React.FC = () => {
                         selectedCube={selectedCube}
                         setSelectedCube={handleSelectCube}
                         vibrationEnabled={vibrationEnabled}
+                        layoutMode={layoutMode}
+                        onLayoutModeChange={handleLayoutModeChange}
                     />
                 </div>
 
@@ -98,12 +123,14 @@ const DashboardV2: React.FC = () => {
                         <div className="relative">
                             <input
                                 type="checkbox"
+                                role="switch"
+                                aria-checked={vibrationEnabled}
                                 id="vibration-toggle"
                                 checked={vibrationEnabled}
                                 onChange={e => setVibrationEnabled(e.target.checked)}
-                                className="sr-only"
+                                className="peer sr-only"
                             />
-                            <div className={`block w-10 h-6 rounded-full transition-colors duration-200 ${vibrationEnabled ? "bg-swamp-500" : "bg-gray-300"}`}></div>
+                            <div className={`block w-10 h-6 rounded-full transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-swamp-500 peer-focus-visible:ring-offset-2 ${vibrationEnabled ? "bg-swamp-500" : "bg-gray-300"}`}></div>
                             <div
                                 className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform duration-200 ${vibrationEnabled ? "translate-x-4" : ""}`}
                             ></div>

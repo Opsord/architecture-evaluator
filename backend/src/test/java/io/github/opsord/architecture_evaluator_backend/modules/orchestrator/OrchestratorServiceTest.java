@@ -8,6 +8,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.OrchestratorService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.FileAnalysisService;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.GradleScannerService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.PomScannerService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.ScannerService;
@@ -32,6 +33,7 @@ class OrchestratorServiceTest {
     private SrcScannerService srcScannerService;
     private FileAnalysisService analysisService;
     private FileInstanceService fileInstanceService;
+    private ArchitecturalSignalsService architecturalSignalsService;
     private OrchestratorService orchestratorService;
 
     @BeforeEach
@@ -42,6 +44,7 @@ class OrchestratorServiceTest {
         srcScannerService = mock(SrcScannerService.class);
         analysisService = mock(FileAnalysisService.class);
         fileInstanceService = mock(FileInstanceService.class);
+        architecturalSignalsService = new ArchitecturalSignalsService();
 
         orchestratorService = new OrchestratorService(
                 scannerService,
@@ -49,7 +52,8 @@ class OrchestratorServiceTest {
                 gradleScannerService,
                 srcScannerService,
                 analysisService,
-                fileInstanceService
+                fileInstanceService,
+                architecturalSignalsService
         );
     }
 
