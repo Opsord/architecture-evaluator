@@ -173,6 +173,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
           VITE_BASE_PATH: ''
         with:
@@ -184,6 +185,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         working-directory: desktop
         env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
           VITE_BASE_PATH: ''
         run: pnpm tauri build --bundles ${{ matrix.bundles }}
