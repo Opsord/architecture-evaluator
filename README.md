@@ -13,6 +13,7 @@ It parses Java source code into Abstract Syntax Trees (ASTs), classifies classes
 - [Tech Stack](#tech-stack)
 - [Prerequisites](#prerequisites)
 - [Getting Started](#getting-started)
+- [Desktop App (Local Build)](#desktop-app-local-build)
 - [API Reference](#api-reference)
 - [Configuration](#configuration)
 - [Testing & Quality](#testing--quality)
@@ -92,11 +93,15 @@ architecture-evaluator/
 │   │   ├── components/               # Layout, ProjectLoad forms, 3D Dashboard & ErrorBoundary
 │   │   ├── context/                  # In-memory NavigationContext & ProjectContext
 │   │   ├── hooks/                    # Shared analysis hook (AbortController & error state)
-│   │   ├── services/                 # Axios API client (180s timeout, ProblemDetail parsing)
+│   │   ├── services/                 # Axios API client (180s timeout, ProblemDetail parsing, Tauri runtime bridge)
 │   │   └── types/                    # TypeScript DTOs aligned with backend models
 │   ├── Dockerfile                    # Multi-stage Node 20 build -> Nginx Alpine runtime
 │   └── package.json
-├── .github/workflows/           # CI pipelines: Backend, Frontend, SonarCloud & Docker smoke test
+├── desktop/                     # Tauri v2 desktop wrapper (Windows & Linux)
+│   ├── scripts/                      # Backend Fat JAR + custom jlink JRE staging scripts (.ps1 / .sh)
+│   ├── src-tauri/                    # Rust backend process manager, capabilities & Tauri bundle config
+│   └── package.json
+├── .github/workflows/           # CI & Release pipelines: Backend, Frontend, Docker, Pages & Desktop Releases
 └── docker-compose.yml           # Full-stack local deployment (Nginx :80 -> Backend :8080)
 ```
 
@@ -108,8 +113,9 @@ architecture-evaluator/
 |-------|-------------|
 | **Backend** | Java 21 LTS, Spring Boot 3.4.5, Spring Web, Spring Actuator, JavaParser 3.26.3, Apache Commons Compress 1.27.1, Lombok, JUnit 5, Mockito, JaCoCo |
 | **Frontend** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Three.js 0.177, `@react-three/fiber`, `@react-three/drei`, Axios, pnpm 10 |
+| **Desktop** | Tauri v2, Rust, bundled custom JRE 21 (`jlink`), Spring Boot loopback sidecar with per-session token |
 | **Infrastructure** | Docker (multi-stage builds, non-root backend user, container `HEALTHCHECK`), Docker Compose, Nginx |
-| **CI / Quality** | GitHub Actions (`backend.yml`, `frontend.yml`, `docker.yml`), SonarCloud, ESLint 9 |
+| **CI / Quality** | GitHub Actions (`backend.yml`, `frontend.yml`, `docker.yml`, `release-desktop.yml`), SonarCloud, ESLint 9 |
 
 ---
 
@@ -179,6 +185,78 @@ pnpm dev
 Open **[http://localhost:5173](http://localhost:5173)** in your browser. Vite automatically proxies `/api/orchestrator` requests to `http://localhost:8080`.
 
 > **Tip:** In development mode (`pnpm dev`), `ProjectContext` can load a bundled mock dataset (`src/services/MockData/response-zip.json`) so you can explore the 3D dashboard without running an analysis first. This mock JSON is excluded from production builds.
+
+---
+
+## Desktop App (Local Build)
+
+You can build a self-contained desktop executable/installer locally for **Windows** or **Linux** (including a minimal embedded JRE 21 via `jlink`, so end users do not need Java installed) without waiting for a GitHub Release.
+
+### Desktop Build Prerequisites
+
+- **Java 21 LTS JDK** (with `jlink`, e.g., Eclipse Temurin 21)
+- **Node.js 20+** and **pnpm 10+** (`corepack enable`)
+- **Rust stable toolchain** (`rustc` and `cargo`)
+- **Linux only (Debian/Ubuntu):**
+  ```bash
+  sudo apt-get update && sudo apt-get install -y \
+    libwebkit2gtk-4.1-dev build-essential curl wget file \
+    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+  ```
+
+### Build on Windows (PowerShell)
+
+Run from the repository root:
+
+```powershell
+# 1. Build the Spring Boot Fat JAR and generate the custom JRE 21
+.\desktop\scripts\prepare-backend.ps1
+
+# 2. Install frontend and desktop CLI dependencies
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir desktop install --frozen-lockfile
+
+# 3. Build the Windows NSIS installer (.exe)
+pnpm --dir desktop tauri build --bundles nsis
+```
+
+**Generated outputs:**
+- Installer: `desktop/src-tauri/target/release/bundle/nsis/Architecture Evaluator_<version>_x64-setup.exe`
+- Direct executable: `desktop/src-tauri/target/release/architecture-evaluator-desktop.exe`
+
+### Build on Linux (Bash)
+
+Run from the repository root:
+
+```bash
+# 1. Build the Spring Boot Fat JAR and generate the custom JRE 21
+bash ./desktop/scripts/prepare-backend.sh
+
+# 2. Install frontend and desktop CLI dependencies
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir desktop install --frozen-lockfile
+
+# 3. Build Linux packages (.deb and .AppImage)
+NO_STRIP=true pnpm --dir desktop tauri build --bundles deb,appimage
+```
+
+**Generated outputs:**
+- Debian/Ubuntu package: `desktop/src-tauri/target/release/bundle/deb/*.deb`
+- Universal AppImage: `desktop/src-tauri/target/release/bundle/appimage/*.AppImage`
+
+### Desktop Development Mode
+
+After running `prepare-backend.ps1` (Windows) or `prepare-backend.sh` (Linux) once, you can launch the desktop shell in hot-reload mode:
+
+```bash
+pnpm --dir desktop tauri:dev
+```
+
+### Automated GitHub Releases
+
+The workflow [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) builds both Windows and Linux installers automatically:
+- **Dry-run (no release):** Trigger `workflow_dispatch` from the GitHub Actions tab to download test artifacts.
+- **Draft Release:** Push a SemVer tag matching the version in `desktop/src-tauri/tauri.conf.json` and `desktop/src-tauri/Cargo.toml` (e.g., `git tag v0.1.0 && git push origin v0.1.0`).
 
 ---
 

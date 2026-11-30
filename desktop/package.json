@@ -1,0 +1,16 @@
+{
+  "name": "architecture-evaluator-desktop",
+  "private": true,
+  "version": "0.1.0-alpha.1",
+  "packageManager": "pnpm@10.15.1",
+  "scripts": {
+    "prepare:backend:win": "powershell -ExecutionPolicy Bypass -File ./scripts/prepare-backend.ps1",
+    "prepare:backend:linux": "bash ./scripts/prepare-backend.sh",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { ProjectAnalysisDTO } from '../types/ProjectAnalysisInstance.ts'
+import { isDesktopRuntime } from './desktopRuntime.ts'
 
 const api = axios.create({
     baseURL: '/api/orchestrator',
@@ -8,6 +9,11 @@ const api = axios.create({
         'Accept': 'application/json',
     },
 })
+
+export function configureDesktopApi(url: string, token: string): void {
+    api.defaults.baseURL = url
+    api.defaults.headers.common['X-Archev-Token'] = token
+}
 
 export const analyzeProjectUpload = (
     file: File,
@@ -71,6 +77,9 @@ export function extractApiErrorMessage(error: unknown): string {
             return 'The analysis service is temporarily unavailable or timed out. Please try again.'
         }
         if (!error.response) {
+            if (isDesktopRuntime()) {
+                return 'The local analysis engine is not responding. Try restarting the application.'
+            }
             return 'Unable to reach the analysis server. Please check your connection and try again.'
         }
     }
