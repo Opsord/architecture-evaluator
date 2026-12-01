@@ -1,44 +1,124 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { FiHelpCircle, FiMap } from "react-icons/fi";
 import { useProjectContext } from "../../context/ProjectContext";
 import { useNavigation } from "../../context/NavigationContext";
-import { IS_DEMO_MODE } from "../../config/demo";
+import { countProjectClasses } from "../../services/projectStorage.ts";
 import CompUnitsScene from "./components/canvas/CompUnitsScene.tsx";
+import type { SceneMetadata, SearchableClassItem } from "./components/canvas/CompUnitsScene.tsx";
+import LayerLabelsOverlay from "./components/canvas/LayerLabelsOverlay.tsx";
+import LayoutModeSwitcher from "./components/canvas/LayoutModeSwitcher.tsx";
+import type { LineVisibilityMode } from "./components/canvas/agrupators/DependencyLinesLayer.tsx";
 import { suggestDefaultLayout } from "./components/canvas/layouts/sceneLayouts.ts";
 import type { SceneLayoutMode } from "./components/canvas/layouts/sceneLayouts.ts";
 import ProcessedClassInfoCard from "./components/info/ProcessedClassInfoCard.tsx";
 import DashboardLegend from "./components/legend/DashboardLegend.tsx";
 import CanvasNavigationTips from "./components/navigation/CanvasNavigationTips.tsx";
+import ProjectSwitcherPill from "./components/hud/ProjectSwitcherPill.tsx";
+import ClassSearchModal from "./components/hud/ClassSearchModal.tsx";
 import type { ProcessedClassInstance } from "../../types/ProcessedClassInstance.ts";
 
+const EMPTY_SCENE_META: SceneMetadata = {
+    availableModules: [],
+    layerLabelItems: [],
+    outwardViolationCount: null,
+    searchableClasses: [],
+    unitById: new Map(),
+};
+
 const DashboardV2: React.FC = () => {
-    const { projectData, isLoadingInitialData, initialDataError, retryLoadInitialData } = useProjectContext();
-    const { setCurrentPage } = useNavigation();
+    const {
+        projectData,
+        activeProjectId,
+        savedProjects,
+        selectSavedProject,
+        removeSavedProject,
+        isLoadingInitialData,
+        initialDataError,
+        retryLoadInitialData,
+    } = useProjectContext();
+    const { setCurrentPage, focusedClassId, clearFocusedClassId } = useNavigation();
+
     const [selectedCube, setSelectedCube] = useState<string | null>(null);
     const [selectedUnit, setSelectedUnit] = useState<ProcessedClassInstance | null>(null);
     const [vibrationEnabled, setVibrationEnabled] = useState(true);
     const [layoutMode, setLayoutMode] = useState<SceneLayoutMode>(() =>
         projectData ? suggestDefaultLayout(projectData) : "layers",
     );
+    const [lineVisibility, setLineVisibility] = useState<LineVisibilityMode>("auto");
+    const [selectedModule, setSelectedModule] = useState<string | null>(null);
+    const [cameraResetNonce, setCameraResetNonce] = useState(0);
+    const [sceneMeta, setSceneMeta] = useState<SceneMetadata>(EMPTY_SCENE_META);
+
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [activeBottomPanel, setActiveBottomPanel] = useState<"legend" | "tips" | null>(null);
 
     useEffect(() => {
         setSelectedCube(null);
         setSelectedUnit(null);
+        setSelectedModule(null);
         if (projectData) {
             setLayoutMode(suggestDefaultLayout(projectData));
-            const totalClasses =
-                (projectData.controllers?.length ?? 0) +
-                (projectData.services?.length ?? 0) +
-                (projectData.repositories?.length ?? 0) +
-                (projectData.entities?.length ?? 0) +
-                (projectData.documents?.length ?? 0) +
-                (projectData.otherClasses?.length ?? 0) +
-                (projectData.testClasses?.length ?? 0);
+            const totalClasses = countProjectClasses(projectData);
             setVibrationEnabled(totalClasses <= 250);
         }
     }, [projectData]);
 
+    useEffect(() => {
+        if (!focusedClassId || sceneMeta.unitById.size === 0) {
+            return;
+        }
+        const direct = sceneMeta.unitById.get(focusedClassId);
+        if (direct) {
+            setSelectedCube(focusedClassId);
+            setSelectedUnit(direct);
+            clearFocusedClassId();
+            return;
+        }
+        const fallback = sceneMeta.searchableClasses.find(
+            (item) => item.id === focusedClassId || item.name === focusedClassId,
+        );
+        if (fallback) {
+            setSelectedCube(fallback.id);
+            setSelectedUnit(fallback.unit);
+            clearFocusedClassId();
+        }
+    }, [clearFocusedClassId, focusedClassId, sceneMeta.searchableClasses, sceneMeta.unitById]);
+
+    // Global keyboard shortcuts: Ctrl+K / Cmd+K for search, Esc to close/deselect
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+                event.preventDefault();
+                setIsSearchOpen((prev) => !prev);
+                return;
+            }
+            if (event.key === "Escape") {
+                if (isSearchOpen) {
+                    setIsSearchOpen(false);
+                } else if (activeBottomPanel) {
+                    setActiveBottomPanel(null);
+                } else if (selectedCube) {
+                    setSelectedCube(null);
+                    setSelectedUnit(null);
+                }
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [activeBottomPanel, isSearchOpen, selectedCube]);
+
     const handleLayoutModeChange = useCallback((mode: SceneLayoutMode) => {
         setLayoutMode(mode);
+        setSelectedCube(null);
+        setSelectedUnit(null);
+        if (mode !== "concentric") {
+            setSelectedModule(null);
+            setLineVisibility((prev) => (prev === "violations" ? "auto" : prev));
+        }
+    }, []);
+
+    const handleSelectedModuleChange = useCallback((moduleKey: string | null) => {
+        setSelectedModule(moduleKey);
         setSelectedCube(null);
         setSelectedUnit(null);
     }, []);
@@ -51,12 +131,37 @@ const DashboardV2: React.FC = () => {
         [],
     );
 
+    const handleSelectFromSearch = useCallback((item: SearchableClassItem) => {
+        setSelectedCube(item.id);
+        setSelectedUnit(item.unit);
+    }, []);
+
+    const handleSelectDependency = useCallback(
+        (depId: string) => {
+            const targetUnit = sceneMeta.unitById.get(depId);
+            if (targetUnit) {
+                setSelectedCube(depId);
+                setSelectedUnit(targetUnit);
+            }
+        },
+        [sceneMeta.unitById],
+    );
+
+    const canSelectDependency = useCallback(
+        (depId: string) => sceneMeta.unitById.has(depId),
+        [sceneMeta.unitById],
+    );
+
+    const handleResetCamera = useCallback(() => {
+        setCameraResetNonce((n) => n + 1);
+    }, []);
+
     if (!projectData) {
         if (isLoadingInitialData) {
             return (
                 <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                    <div className="bg-white/90 backdrop-blur border border-gray-border rounded-2xl shadow-xl px-8 py-6 text-swamp-900 font-medium">
-                        Loading sample project…
+                    <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl px-8 py-6 text-swamp-900 font-medium">
+                        Loading project…
                     </div>
                 </div>
             );
@@ -65,7 +170,7 @@ const DashboardV2: React.FC = () => {
         if (initialDataError) {
             return (
                 <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                    <div className="bg-white/90 backdrop-blur border border-gray-border rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
+                    <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
                         <p className="text-swamp-900 text-sm leading-relaxed">{initialDataError}</p>
                         <button
                             type="button"
@@ -81,12 +186,14 @@ const DashboardV2: React.FC = () => {
 
         return (
             <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                <div className="bg-white/90 backdrop-blur border border-gray-border rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
+                <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
                     <p className="text-swamp-900 font-medium">No project loaded yet.</p>
-                    <p className="text-swamp-700 text-sm">Upload a Spring Boot archive or enter a GitHub repository URL to inspect its 3D architecture.</p>
+                    <p className="text-swamp-700 text-sm">
+                        Upload a Spring Boot archive or enter a GitHub repository URL to inspect its 3D architecture.
+                    </p>
                     <button
                         type="button"
-                        onClick={() => setCurrentPage('load')}
+                        onClick={() => setCurrentPage("load")}
                         className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-semibold shadow-md cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     >
                         Analyze a Project
@@ -96,73 +203,132 @@ const DashboardV2: React.FC = () => {
         );
     }
 
-    return (
-        <div className="flex-1 flex flex-col min-h-0 max-h-full h-full gap-3">
-            {IS_DEMO_MODE && (
-                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white/90 backdrop-blur border border-gray-border rounded-xl shadow-sm text-sm">
-                    <span className="text-swamp-900">
-                        <span className="font-semibold text-primary-dark">Sample Project:</span>{" "}
-                        {projectData.projectName} (Spring Boot demo dataset)
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => setCurrentPage('instructions')}
-                        className="text-primary-dark font-semibold hover:underline cursor-pointer rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                        How to read metrics
-                    </button>
-                </div>
-            )}
-            <div className="grid grid-cols-5 grid-rows-8 gap-3 flex-1 min-h-0 max-h-full">
-                {/* 1. Legend (Left sidebar) */}
-                <div className="row-span-8 bg-white/95 rounded-xl shadow border border-gray-border/70 p-0 flex overflow-hidden">
-                    <DashboardLegend />
-                </div>
+    const totalClasses = countProjectClasses(projectData);
+    const effectiveModule = layoutMode === "concentric" ? selectedModule : null;
 
-                {/* 2. Canvas Scene (Main area) */}
-                <div className="col-span-3 row-span-7 col-start-2 row-start-2 bg-white rounded-xl shadow border border-gray-border/70 overflow-hidden flex">
-                    <CompUnitsScene
-                        projectData={projectData}
-                        selectedCube={selectedCube}
-                        setSelectedCube={handleSelectCube}
-                        vibrationEnabled={vibrationEnabled}
-                        layoutMode={layoutMode}
-                        onLayoutModeChange={handleLayoutModeChange}
+    return (
+        <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden">
+            {/* Full-bleed 3D Canvas */}
+            <CompUnitsScene
+                projectData={projectData}
+                selectedCube={selectedCube}
+                setSelectedCube={handleSelectCube}
+                vibrationEnabled={vibrationEnabled}
+                layoutMode={layoutMode}
+                lineVisibility={lineVisibility}
+                selectedModule={effectiveModule}
+                cameraResetNonce={cameraResetNonce}
+                onSceneMetaChange={setSceneMeta}
+            />
+
+            {/* Floating HUD Layer */}
+            <div className="pointer-events-none absolute inset-0 z-10">
+                {/* Top-Left: Project Switcher + Collapsible Layers */}
+                <div className="absolute top-3 left-3 flex flex-col items-start gap-2 z-20">
+                    <ProjectSwitcherPill
+                        projectName={projectData.projectName || "Untitled Project"}
+                        classCount={totalClasses}
+                        activeProjectId={activeProjectId}
+                        savedProjects={savedProjects}
+                        onSelectProject={(id) => void selectSavedProject(id)}
+                        onRemoveProject={(id) => void removeSavedProject(id)}
+                        onAnalyzeNew={() => setCurrentPage("load")}
+                        onOpenInstructions={() => setCurrentPage("instructions")}
+                    />
+                    <LayerLabelsOverlay
+                        items={sceneMeta.layerLabelItems}
+                        violationCount={sceneMeta.outwardViolationCount}
+                        violationScopeLabel={effectiveModule ? `${effectiveModule} only` : null}
                     />
                 </div>
 
-                {/* 3. Vibration Toggle (Top right) */}
-                <div className="col-start-5 row-start-1 bg-white/95 rounded-xl shadow border border-gray-border/70 p-3 flex flex-row items-center justify-center gap-2 min-h-[56px]">
-                    <label htmlFor="vibration-toggle" className="flex items-center cursor-pointer">
-                        <div className="relative">
-                            <input
-                                type="checkbox"
-                                role="switch"
-                                aria-checked={vibrationEnabled}
-                                id="vibration-toggle"
-                                checked={vibrationEnabled}
-                                onChange={e => setVibrationEnabled(e.target.checked)}
-                                className="peer sr-only"
-                            />
-                            <div className={`block w-10 h-6 rounded-full transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-swamp-500 peer-focus-visible:ring-offset-2 ${vibrationEnabled ? "bg-swamp-500" : "bg-gray-300"}`}></div>
-                            <div
-                                className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition transform duration-200 ${vibrationEnabled ? "translate-x-4" : ""}`}
-                            ></div>
+                {/* Top-Center: Unified Control Dock */}
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1.5rem)]">
+                    <LayoutModeSwitcher
+                        mode={layoutMode}
+                        onChange={handleLayoutModeChange}
+                        lineVisibility={lineVisibility}
+                        onLineVisibilityChange={setLineVisibility}
+                        vibrationEnabled={vibrationEnabled}
+                        onVibrationChange={setVibrationEnabled}
+                        availableModules={sceneMeta.availableModules}
+                        selectedModule={effectiveModule}
+                        onSelectedModuleChange={handleSelectedModuleChange}
+                        onOpenSearch={() => setIsSearchOpen(true)}
+                        onResetCamera={handleResetCamera}
+                    />
+                </div>
+
+                {/* Bottom-Left: Legend & Controls Popovers */}
+                <div className="absolute bottom-3 left-3 flex flex-col items-start gap-2 z-20">
+                    {activeBottomPanel === "legend" && (
+                        <div className="pointer-events-auto animate-fadeIn">
+                            <DashboardLegend onClose={() => setActiveBottomPanel(null)} />
                         </div>
-                        <span className="ml-2.5 text-sm font-medium text-swamp-900 select-none">Vibration</span>
-                    </label>
+                    )}
+                    {activeBottomPanel === "tips" && (
+                        <div className="pointer-events-auto animate-fadeIn">
+                            <CanvasNavigationTips onClose={() => setActiveBottomPanel(null)} />
+                        </div>
+                    )}
+
+                    <div className="pointer-events-auto flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            aria-expanded={activeBottomPanel === "legend"}
+                            onClick={() =>
+                                setActiveBottomPanel((prev) => (prev === "legend" ? null : "legend"))
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow-md border backdrop-blur-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
+                                activeBottomPanel === "legend"
+                                    ? "bg-swamp-950 text-white border-swamp-950"
+                                    : "bg-white/85 text-swamp-900 border-bright-turquoise-200/90 hover:border-bright-turquoise-400 hover:bg-white/95"
+                            }`}
+                        >
+                            <FiMap className={`w-3.5 h-3.5 ${activeBottomPanel === "legend" ? "text-bright-turquoise-300" : ""}`} aria-hidden={true} />
+                            Legend
+                        </button>
+
+                        <button
+                            type="button"
+                            aria-label="Controls and keyboard shortcuts"
+                            title="Controls & shortcuts"
+                            aria-expanded={activeBottomPanel === "tips"}
+                            onClick={() =>
+                                setActiveBottomPanel((prev) => (prev === "tips" ? null : "tips"))
+                            }
+                            className={`inline-flex items-center justify-center w-8 h-8 rounded-full shadow-md border backdrop-blur-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
+                                activeBottomPanel === "tips"
+                                    ? "bg-swamp-950 text-bright-turquoise-300 border-swamp-950"
+                                    : "bg-white/85 text-swamp-800 border-bright-turquoise-200/90 hover:border-bright-turquoise-400 hover:bg-white/95"
+                            }`}
+                        >
+                            <FiHelpCircle className="w-4 h-4" aria-hidden={true} />
+                        </button>
+                    </div>
                 </div>
 
-                {/* 4. Info Card (Right sidebar) */}
-                <div className="row-span-7 col-start-5 row-start-2 bg-white/95 rounded-xl shadow border border-gray-border/70 h-full flex flex-col overflow-hidden">
-                    <ProcessedClassInfoCard unit={selectedUnit} />
-                </div>
-
-                {/* 6. Canvas Navigation Tips (Top bar) */}
-                <div className="col-span-3 col-start-2 row-start-1 bg-gradient-to-r from-background-light to-swamp-100 rounded-xl shadow border border-gray-border">
-                    <CanvasNavigationTips />
-                </div>
+                {/* Right: Auto-opening Floating Class Inspector Drawer */}
+                {selectedUnit && (
+                    <div className="absolute top-16 bottom-3 right-3 z-20 flex items-start animate-fadeIn">
+                        <ProcessedClassInfoCard
+                            unit={selectedUnit}
+                            onClose={() => handleSelectCube(null, null)}
+                            onSelectDependency={handleSelectDependency}
+                            canSelectDependency={canSelectDependency}
+                        />
+                    </div>
+                )}
             </div>
+
+            {/* Quick Class Search Modal (Ctrl+K) */}
+            <ClassSearchModal
+                open={isSearchOpen}
+                items={sceneMeta.searchableClasses}
+                selectedId={selectedCube}
+                onSelect={handleSelectFromSearch}
+                onClose={() => setIsSearchOpen(false)}
+            />
         </div>
     );
 };

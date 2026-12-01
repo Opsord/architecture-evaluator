@@ -1,106 +1,245 @@
-import { useState } from 'react'
-import { FaCube, FaGithub, FaTerminal } from 'react-icons/fa'
-import { IS_DEMO_MODE, REPO_URL } from '../../config/demo'
-import { useNavigation } from '../../context/NavigationContext'
-import UploadForm from './components/UploadForm'
-import GitHubForm from './components/GitHubForm'
-import OptionSelector from './components/OptionSelector'
+import React, { useState } from "react";
+import {
+    FiArrowUpRight,
+    FiBarChart2,
+    FiBox,
+    FiChevronDown,
+    FiPlus,
+    FiTerminal,
+    FiTrash2,
+} from "react-icons/fi";
+import { IS_DEMO_MODE, REPO_URL } from "../../config/demo";
+import { useNavigation } from "../../context/NavigationContext";
+import { useProjectContext } from "../../context/ProjectContext";
+import UploadForm from "./components/UploadForm";
+import GitHubForm from "./components/GitHubForm";
+import OptionSelector from "./components/OptionSelector";
 
-function DemoProjectLoad() {
-    const { setCurrentPage } = useNavigation()
+function formatDate(timestamp: number): string {
+    try {
+        return new Intl.DateTimeFormat(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+        }).format(new Date(timestamp));
+    } catch {
+        return "";
+    }
+}
+
+const ProjectLoad: React.FC = () => {
+    const { setCurrentPage } = useNavigation();
+    const { savedProjects, activeProjectId, selectSavedProject, removeSavedProject } =
+        useProjectContext();
+
+    const [activeTab, setActiveTab] = useState<"zip" | "github">("zip");
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [showNewAnalysis, setShowNewAnalysis] = useState<boolean>(
+        () => savedProjects.length === 0,
+    );
+
+    const handleOpenIn = async (id: string, target: "dashboard" | "metrics") => {
+        await selectSavedProject(id);
+        setCurrentPage(target);
+    };
 
     return (
-        <div className="flex flex-col items-center justify-center min-h-[80vh] py-10 sm:py-14 px-4">
-            <div className="w-full max-w-3xl mb-10 text-center">
-                <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-swamp-900 text-balance">
-                    Run Locally to Analyze
-                </h1>
-                <p className="text-lg text-swamp-800 max-w-2xl mx-auto mt-4 leading-relaxed text-balance">
-                    This GitHub Pages site runs in static demo mode without the Spring Boot analysis backend.
-                </p>
-            </div>
-            <div className="w-full max-w-3xl bg-white/90 backdrop-blur-lg border border-gray-border rounded-2xl shadow-xl p-8 space-y-6">
-                <div className="flex items-start gap-4">
-                    <div className="p-3 rounded-xl bg-bright-turquoise-100 text-primary-dark shrink-0" aria-hidden="true">
-                        <FaTerminal className="text-2xl" />
+        <div className="w-full max-w-5xl mx-auto py-8 sm:py-12 px-5 sm:px-8 space-y-8">
+            {/* Open Blueprint Header */}
+            <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-swamp-200/90">
+                <div className="space-y-1.5">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-dark">
+                        ArchEv // Workspaces
                     </div>
-                    <div className="space-y-1.5">
-                        <h2 className="text-xl font-bold text-swamp-900">
-                            Analyze your own Java / Spring Boot projects
-                        </h2>
-                        <p className="text-swamp-700 text-sm leading-relaxed">
-                            Clone the repository and start the full stack with Docker Compose to upload ZIP archives or scan GitHub repositories directly.
+                    <h1 className="text-3xl font-extrabold tracking-tight text-swamp-950">
+                        Projects
+                    </h1>
+                    <p className="text-sm text-swamp-700">
+                        Switch between locally saved analyses or inspect a new Spring Boot codebase.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    aria-expanded={showNewAnalysis}
+                    onClick={() => setShowNewAnalysis((prev) => !prev)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-swamp-950 text-white font-semibold text-sm shadow-xs hover:bg-primary-dark transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                >
+                    {IS_DEMO_MODE ? (
+                        <FiTerminal className="w-4 h-4 text-bright-turquoise-300" aria-hidden={true} />
+                    ) : (
+                        <FiPlus className="w-4 h-4 text-bright-turquoise-300" aria-hidden={true} />
+                    )}
+                    <span>{IS_DEMO_MODE ? "Run Locally" : "New Analysis"}</span>
+                    <FiChevronDown
+                        className={`w-4 h-4 transition-transform duration-150 ${
+                            showNewAnalysis ? "rotate-180" : ""
+                        }`}
+                        aria-hidden={true}
+                    />
+                </button>
+            </header>
+
+            {/* Collapsible New Analysis Drafting Panel */}
+            {showNewAnalysis && (
+                <section className="rounded-xl bg-white/85 backdrop-blur-md border border-swamp-200/90 shadow-xs p-6 animate-fadeIn">
+                    {IS_DEMO_MODE ? (
+                        <div className="space-y-4">
+                            <div className="space-y-1">
+                                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-dark">
+                                    Local Backend Setup
+                                </div>
+                                <h2 className="text-base font-bold text-swamp-950">
+                                    Analyze your own Spring Boot projects locally
+                                </h2>
+                                <p className="text-sm text-swamp-700 leading-relaxed max-w-2xl">
+                                    Static demo mode runs without the Java AST backend. Start the full stack with Docker Compose to upload ZIP archives or scan GitHub repositories.
+                                </p>
+                            </div>
+
+                            <pre className="bg-swamp-950 text-bright-turquoise-100 rounded-xl p-4 font-mono text-xs sm:text-sm overflow-x-auto border border-swamp-800">
+                                <code>{`git clone ${REPO_URL}.git\ncd architecture-evaluator\ndocker compose up --build`}</code>
+                            </pre>
+
+                            <div className="flex flex-wrap gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setCurrentPage("dashboard")}
+                                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-swamp-950 text-white font-semibold text-xs hover:bg-primary-dark transition-colors cursor-pointer"
+                                >
+                                    <FiBox className="w-3.5 h-3.5 text-bright-turquoise-300" aria-hidden={true} />
+                                    Explore Sample 3D
+                                </button>
+                                <a
+                                    href={REPO_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-swamp-900 font-semibold text-xs border border-swamp-200 hover:border-bright-turquoise-400 transition-colors"
+                                >
+                                    View on GitHub
+                                    <FiArrowUpRight className="w-3.5 h-3.5" aria-hidden={true} />
+                                </a>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                            <div className="rounded-xl bg-swamp-50/50 border border-swamp-100 p-5 flex flex-col justify-center">
+                                <OptionSelector
+                                    value={activeTab}
+                                    onChange={setActiveTab}
+                                    disabled={isAnalyzing}
+                                />
+                            </div>
+                            <div className="rounded-xl bg-white border border-swamp-100 p-5 flex flex-col justify-center">
+                                {activeTab === "zip" ? (
+                                    <UploadForm onLoadingChange={setIsAnalyzing} />
+                                ) : (
+                                    <GitHubForm onLoadingChange={setIsAnalyzing} />
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </section>
+            )}
+
+            {/* Structured Saved Workspaces List */}
+            <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                    <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-swamp-700">
+                        Saved Workspaces ({savedProjects.length})
+                    </h2>
+                    <span className="font-mono text-[11px] text-swamp-500">
+                        Stored locally in IndexedDB
+                    </span>
+                </div>
+
+                {savedProjects.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-swamp-300 bg-white/60 p-8 text-center space-y-1.5">
+                        <p className="text-sm font-semibold text-swamp-900">No saved workspaces</p>
+                        <p className="text-xs text-swamp-600">
+                            Upload a Spring Boot ZIP archive or enter a GitHub repository URL above to start.
                         </p>
                     </div>
-                </div>
+                ) : (
+                    <div className="rounded-xl bg-white/85 backdrop-blur-md border border-swamp-200/80 divide-y divide-swamp-100 overflow-hidden shadow-xs">
+                        {savedProjects.map((project) => {
+                            const isActive = project.id === activeProjectId;
+                            return (
+                                <div
+                                    key={project.id}
+                                    className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 px-4 py-3.5 hover:bg-bright-turquoise-50/50 transition-colors"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span
+                                            aria-hidden="true"
+                                            className={`w-1.5 h-8 rounded-full shrink-0 ${
+                                                isActive
+                                                    ? "bg-bright-turquoise-500"
+                                                    : "bg-swamp-200 group-hover:bg-primary"
+                                            }`}
+                                        />
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <h3 className="text-sm font-bold text-swamp-950 truncate">
+                                                    {project.name}
+                                                </h3>
+                                                {isActive && (
+                                                    <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-bright-turquoise-100 text-bright-turquoise-900 shrink-0">
+                                                        active
+                                                    </span>
+                                                )}
+                                                {project.isSample && (
+                                                    <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-700 shrink-0">
+                                                        sample
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="font-mono text-[11px] text-swamp-500 flex items-center gap-2 mt-0.5 tabular-nums">
+                                                <span>{project.classCount} classes</span>
+                                                <span aria-hidden="true">·</span>
+                                                <span>{formatDate(project.savedAt)}</span>
+                                            </div>
+                                        </div>
+                                    </div>
 
-                <pre className="bg-swamp-950 text-bright-turquoise-100 rounded-xl p-4 text-sm overflow-x-auto border border-swamp-800">
-                    <code>{`git clone ${REPO_URL}.git\ncd architecture-evaluator\ndocker compose up --build`}</code>
-                </pre>
-
-                <div className="flex flex-col sm:flex-row gap-4 pt-2">
-                    <button
-                        type="button"
-                        onClick={() => setCurrentPage('dashboard')}
-                        className="flex-1 flex items-center justify-center gap-3 py-3.5 px-6 bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-bold rounded-xl shadow-lg cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                    >
-                        <FaCube className="text-xl shrink-0" aria-hidden="true" />
-                        Explore Preloaded Dashboard
-                    </button>
-                    <a
-                        href={REPO_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-2 py-3.5 px-6 bg-white text-primary-dark font-semibold rounded-xl border border-primary/40 hover:bg-bright-turquoise-50 hover:border-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                    >
-                        <FaGithub className="text-xl shrink-0" aria-hidden="true" />
-                        View on GitHub
-                    </a>
-                </div>
-            </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => void handleOpenIn(project.id, "dashboard")}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-swamp-950 text-white text-xs font-semibold hover:bg-primary-dark transition-colors cursor-pointer"
+                                        >
+                                            <FiBox className="w-3.5 h-3.5 text-bright-turquoise-300" aria-hidden={true} />
+                                            3D Scene
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => void handleOpenIn(project.id, "metrics")}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-swamp-900 text-xs font-semibold border border-swamp-200 hover:border-bright-turquoise-400 hover:bg-bright-turquoise-50/70 transition-colors cursor-pointer"
+                                        >
+                                            <FiBarChart2 className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
+                                            Metrics
+                                        </button>
+                                        {savedProjects.length > 1 && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove ${project.name}`}
+                                                title={`Remove ${project.name}`}
+                                                onClick={() => void removeSavedProject(project.id)}
+                                                className="p-1.5 rounded-lg text-swamp-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                            >
+                                                <FiTrash2 className="w-4 h-4" aria-hidden={true} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
         </div>
-    )
-}
+    );
+};
 
-function LiveProjectLoad() {
-    const [activeTab, setActiveTab] = useState<'zip' | 'github'>('zip')
-    const [isAnalyzing, setIsAnalyzing] = useState(false)
-
-    return (
-        <div className="flex flex-col items-center justify-center min-h-[80vh] py-10 sm:py-14 px-4">
-            {/* Title */}
-            <div className="w-full max-w-4xl mb-10 text-center">
-                <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-swamp-900 text-balance">
-                    Load your project
-                </h1>
-                <p className="text-lg text-swamp-800 max-w-2xl mx-auto mt-4 leading-relaxed text-balance">
-                    Choose how you want to load your project for analysis.
-                </p>
-            </div>
-            <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-10 items-stretch">
-                {/* Selector (left section) */}
-                <div className="w-full h-full bg-white/85 backdrop-blur-lg border border-gray-border rounded-2xl shadow-xl p-8 flex flex-col justify-center">
-                    <OptionSelector
-                        value={activeTab}
-                        onChange={setActiveTab}
-                        disabled={isAnalyzing}
-                    />
-                </div>
-                {/* Form (right section) */}
-                <div className="w-full h-full bg-white/90 backdrop-blur-lg border border-gray-border rounded-2xl shadow-xl p-8 flex flex-col justify-center">
-                    {activeTab === 'zip' ? (
-                        <UploadForm onLoadingChange={setIsAnalyzing} />
-                    ) : (
-                        <GitHubForm onLoadingChange={setIsAnalyzing} />
-                    )}
-                </div>
-            </div>
-        </div>
-    )
-}
-
-function ProjectLoad() {
-    return IS_DEMO_MODE ? <DemoProjectLoad /> : <LiveProjectLoad />
-}
-
-export default ProjectLoad
+export default ProjectLoad;

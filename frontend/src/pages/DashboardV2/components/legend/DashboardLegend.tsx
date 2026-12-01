@@ -1,272 +1,258 @@
-import React from "react";
+import React, { useState } from "react";
+import { FiChevronDown, FiX } from "react-icons/fi";
 
 const lineLegend = [
     {
         label: "Outgoing",
-        sublabel: "(Selected depends on another)",
+        sublabel: "Selected depends on another",
         color: "#6ecb63",
     },
     {
         label: "Incoming",
-        sublabel: "(Another depends on selected)",
+        sublabel: "Another depends on selected",
         color: "#ffb347",
     },
     {
         label: "Dependency",
-        sublabel: "(Background connection when unselected)",
+        sublabel: "Background connection",
         color: "#17474a",
     },
     {
         label: "Violation",
-        sublabel: "(Inner ring depends on outer ring in Hexagonal view)",
+        sublabel: "Inner ring → outer ring (Hexagonal)",
         color: "#e53935",
     },
 ];
 
-const DashboardLegend: React.FC = () => (
-    <div
-        className="relative flex flex-col p-3 w-full h-full bg-gradient-to-br from-bright-turquoise-50/70 to-white overflow-y-auto"
-        style={{ fontSize: "0.75rem" }}
-    >
+interface LegendSectionProps {
+    title: string;
+    defaultOpen?: boolean;
+    children: React.ReactNode;
+}
+
+const LegendSection: React.FC<LegendSectionProps> = ({
+    title,
+    defaultOpen = false,
+    children,
+}) => {
+    const [open, setOpen] = useState(defaultOpen);
+    return (
+        <div className="rounded-xl bg-swamp-50/60 border border-swamp-100 overflow-hidden">
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between px-3 py-2 text-left text-xs font-semibold text-primary-dark hover:bg-bright-turquoise-50/70 transition-colors cursor-pointer"
+            >
+                <span>{title}</span>
+                <FiChevronDown
+                    className={`w-3.5 h-3.5 text-swamp-600 transition-transform duration-150 ${
+                        open ? "rotate-180" : ""
+                    }`}
+                    aria-hidden={true}
+                />
+            </button>
+            {open && <div className="px-3 pb-3 pt-1 border-t border-swamp-100/80">{children}</div>}
+        </div>
+    );
+};
+
+interface DashboardLegendProps {
+    onClose?: () => void;
+}
+
+const DashboardLegend: React.FC<DashboardLegendProps> = ({ onClose }) => (
+    <div className="w-72 max-h-[70vh] flex flex-col rounded-2xl bg-white/92 backdrop-blur-xl shadow-xl border border-bright-turquoise-200/90 overflow-hidden text-xs">
         {/* Header */}
-        <div className="font-bold text-lg text-swamp-900 mb-3 text-center tracking-tight">Legend</div>
-
-        {/* Cyclomatic Complexity */}
-        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
-            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Color</div>
-            <div className="font-semibold text-swamp-800 mb-2 text-xs text-center">Cyclomatic Complexity</div>
-            <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col items-center">
-                    <div className="w-6 h-4 bg-green-400 rounded border border-green-500 mb-1"></div>
-                    <span className="text-sm text-gray-700 font-medium">Low</span>
-                    <span className="text-xs text-gray-500">(0–10)</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div className="w-6 h-4 bg-yellow-400 rounded border border-yellow-500 mb-1"></div>
-                    <span className="text-sm text-gray-700 font-medium">Medium</span>
-                    <span className="text-xs text-gray-500">(11–20)</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div className="w-6 h-4 bg-orange-400 rounded border border-orange-500 mb-1"></div>
-                    <span className="text-sm text-gray-700 font-medium">High</span>
-                    <span className="text-xs text-gray-500">(21–40)</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div className="w-6 h-4 bg-red-500 rounded border border-red-600 mb-1"></div>
-                    <span className="text-sm text-gray-700 font-medium">Very High</span>
-                    <span className="text-xs text-gray-500">(41+)</span>
-                </div>
-            </div>
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-swamp-100">
+            <span className="text-xs font-bold uppercase tracking-wider text-swamp-900">
+                Visual Legend
+            </span>
+            {onClose && (
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close legend"
+                    className="p-1 rounded-lg text-swamp-500 hover:text-swamp-900 hover:bg-swamp-50 transition-colors cursor-pointer"
+                >
+                    <FiX className="w-3.5 h-3.5" aria-hidden={true} />
+                </button>
+            )}
         </div>
 
-        {/* Shape and Vibration combined */}
-        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
-            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Shape & Motion</div>
-
-            {/* Shape: Cohesion */}
-            <div className="mb-3">
-                <div className="font-semibold text-gray-700 mb-1 text-sm text-center">Shape: Cohesion (LCOM5)</div>
-                <div className="grid grid-cols-2 gap-2 p-3">
-                    <div className="flex flex-col items-center">
-                        <div className="w-6 h-3 bg-primary rounded border border-primary-dark mb-1"></div>
-                        <span className="text-xs text-gray-700 text-center">High cohesion</span>
+        <div className="p-2.5 space-y-2 overflow-y-auto">
+            {/* Cyclomatic Complexity */}
+            <LegendSection title="Color · Cyclomatic Complexity" defaultOpen={true}>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="flex items-center gap-2">
+                        <span className="w-4 h-3 bg-green-400 rounded border border-green-500 shrink-0" />
+                        <span className="text-swamp-900 font-medium">Low <span className="text-swamp-600">(0–10)</span></span>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div className="w-6 h-3 bg-primary rounded border border-primary-dark transform skew-x-12 skew-y-3 mb-1"></div>
-                        <span className="text-xs text-gray-700 text-center">Low cohesion</span>
+                    <div className="flex items-center gap-2">
+                        <span className="w-4 h-3 bg-yellow-400 rounded border border-yellow-500 shrink-0" />
+                        <span className="text-swamp-900 font-medium">Med <span className="text-swamp-600">(11–20)</span></span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="w-4 h-3 bg-orange-400 rounded border border-orange-500 shrink-0" />
+                        <span className="text-swamp-900 font-medium">High <span className="text-swamp-600">(21–40)</span></span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="w-4 h-3 bg-red-500 rounded border border-red-600 shrink-0" />
+                        <span className="text-swamp-900 font-medium">Very High <span className="text-swamp-600">(41+)</span></span>
                     </div>
                 </div>
-            </div>
+            </LegendSection>
 
-            {/* Pattern: Java Type */}
-            <div className="mb-3">
-                <div className="font-semibold text-gray-700 mb-1 text-sm text-center">Pattern: Java Type</div>
-                <div className="grid grid-cols-2 gap-2 px-1 py-2">
-                    <div className="flex flex-col items-center">
-                        <div className="w-6 h-4 bg-[#2ec4b6] rounded border border-primary-dark mb-1"></div>
-                        <span className="text-[11px] text-gray-700 text-center">Class</span>
+            {/* Selection States */}
+            <LegendSection title="Selection & Focus" defaultOpen={true}>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-2.5 rounded-xs border border-swamp-200 shrink-0" style={{ background: "#38EED0" }} />
+                        <span className="text-swamp-900 font-medium">Selected</span>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1"
-                            style={{
-                                backgroundImage:
-                                    "repeating-linear-gradient(-45deg, #2ec4b6 0px, #2ec4b6 3px, #0b3d3a 3px, #0b3d3a 6px)",
-                            }}
-                        ></div>
-                        <span className="text-[11px] text-gray-700 text-center">Interface</span>
+                    <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-2.5 rounded-xs border border-swamp-200 shrink-0" style={{ background: "#7d8d91" }} />
+                        <span className="text-swamp-900 font-medium">Dimmed</span>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1"
-                            style={{
-                                backgroundColor: "#2ec4b6",
-                                backgroundImage: "radial-gradient(#0b3d3a 1.5px, transparent 1.5px)",
-                                backgroundSize: "6px 6px",
-                            }}
-                        ></div>
-                        <span className="text-[11px] text-gray-700 text-center">Abstract</span>
+                    <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-2.5 rounded-xs border border-swamp-200 shrink-0" style={{ background: "#0cdc3d" }} />
+                        <span className="text-swamp-900 font-medium">Dependency</span>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1 flex items-center justify-center"
-                            style={{
-                                backgroundColor: "#2ec4b6",
-                                boxShadow: "inset 0 0 0 2px #0b3d3a",
-                            }}
-                        >
-                            <div className="w-2.5 h-1.5 border border-[#0b3d3a]"></div>
-                        </div>
-                        <span className="text-[11px] text-gray-700 text-center">Record</span>
+                    <div className="flex items-center gap-2">
+                        <span className="w-3.5 h-2.5 rounded-xs border border-swamp-200 shrink-0" style={{ background: "#ffda47" }} />
+                        <span className="text-swamp-900 font-medium">Dependent</span>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1"
-                            style={{
-                                backgroundImage:
-                                    "repeating-linear-gradient(0deg, #2ec4b6 0px, #2ec4b6 2px, #0b3d3a 2px, #0b3d3a 4px)",
-                            }}
-                        ></div>
-                        <span className="text-[11px] text-gray-700 text-center">Enum</span>
-                    </div>
-                    <div className="flex flex-col items-center">
-                        <svg
-                            viewBox="0 0 24 16"
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1"
-                            aria-hidden="true"
-                        >
-                            <rect width="24" height="16" fill="#2ec4b6" />
-                            <path
-                                d="M0 6 L12 2 L24 6 M0 12 L12 8 L24 12 M0 18 L12 14 L24 18"
-                                fill="none"
-                                stroke="#0b3d3a"
-                                strokeWidth="2.4"
+                </div>
+            </LegendSection>
+
+            {/* Dependency Lines */}
+            <LegendSection title="Dependency Lines" defaultOpen={false}>
+                <div className="space-y-1.5 pt-1">
+                    {lineLegend.map(({ label, sublabel, color }) => (
+                        <div key={label} className="flex items-start gap-2">
+                            <span
+                                className="mt-1.5 w-4 h-0.5 rounded-full shrink-0"
+                                style={{ backgroundColor: color }}
                             />
-                        </svg>
-                        <span className="text-[11px] text-gray-700 text-center">Exception</span>
-                    </div>
-                    <div className="flex flex-col items-center col-span-2">
-                        <div
-                            className="w-6 h-4 rounded border-2 border-swamp-900 mb-1 flex items-center justify-center text-[10px] font-extrabold leading-none"
-                            style={{
-                                backgroundColor: "#2ec4b6",
-                                color: "#0b3d3a",
-                                boxShadow: "inset 0 0 0 1px #0b3d3a",
-                            }}
-                        >
-                            @
+                            <div className="leading-tight">
+                                <span className="font-semibold text-swamp-900">{label}</span>
+                                <span className="text-swamp-600"> — {sublabel}</span>
+                            </div>
                         </div>
-                        <span className="text-[11px] text-gray-700 text-center">Annotation</span>
-                    </div>
+                    ))}
                 </div>
-            </div>
+            </LegendSection>
 
-            {/* Vibration: Instability */}
-            <div>
-                <div className="font-semibold text-gray-700 mb-1 text-sm text-center">Motion: Instability</div>
-                <div className="grid grid-cols-3 gap-1 p-3">
-                    <div className="flex flex-col items-center">
-                        <div className="w-3 h-3 bg-primary rounded-full mb-1"></div>
-                        <span className="text-xs text-gray-700 text-center">Stable</span>
-                        <span className="text-[10px] text-gray-500">(I=0)</span>
+            {/* Shape & Java Type */}
+            <LegendSection title="Shape & Java Type Pattern" defaultOpen={false}>
+                <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
+                        <div className="flex items-center gap-2">
+                            <span className="w-5 h-3 bg-primary rounded border border-primary-dark shrink-0" />
+                            <span className="text-swamp-800">High cohesion</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="w-5 h-3 bg-primary rounded border border-primary-dark transform skew-x-12 skew-y-3 shrink-0" />
+                            <span className="text-swamp-800">Low cohesion</span>
+                        </div>
                     </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
-                            style={{ animation: 'vibrate 0.6s infinite' }}
-                        ></div>
-                        <span className="text-xs text-gray-700 text-center">Medium</span>
-                        <span className="text-[10px] text-gray-500">(0&lt;I&lt;1)</span>
-                    </div>
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
-                            style={{ animation: 'vibrate 0.2s infinite' }}
-                        ></div>
-                        <span className="text-xs text-gray-700 text-center">Unstable</span>
-                        <span className="text-[10px] text-gray-500">(I=1)</span>
-                    </div>
-                </div>
-            </div>
-        </div>
 
-        {/* Selection States */}
-        <div className="mb-3 bg-white/80 rounded-lg p-3 border border-gray-border/70">
-            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Selection</div>
-            <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col items-center">
-                    <div style={{
-                        width: 12,
-                        height: 8,
-                        background: "#38EED0",
-                        borderRadius: 2,
-                        border: "1px solid #a0efeb",
-                        marginBottom: "4px"
-                    }} />
-                    <span className="text-xs text-gray-700 font-medium text-center">Selected</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div style={{
-                        width: 12,
-                        height: 8,
-                        background: "#7d8d91",
-                        borderRadius: 2,
-                        border: "1px solid #a0efeb",
-                        marginBottom: "4px"
-                    }} />
-                    <span className="text-xs text-gray-700 font-medium text-center">Dimmed</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div style={{
-                        width: 12,
-                        height: 8,
-                        background: "#0cdc3d",
-                        borderRadius: 2,
-                        border: "1px solid #a0efeb",
-                        marginBottom: "4px"
-                    }} />
-                    <span className="text-xs text-gray-700 font-medium text-center">Dependency</span>
-                    <span className="text-[10px] text-gray-500 text-center">(Selected depends on this)</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <div style={{
-                        width: 12,
-                        height: 8,
-                        background: "#ffda47",
-                        borderRadius: 2,
-                        border: "1px solid #a0efeb",
-                        marginBottom: "4px"
-                    }} />
-                    <span className="text-xs text-gray-700 font-medium text-center">Dependent</span>
-                    <span className="text-[10px] text-gray-500 text-center">(This depends on selected)</span>
-                </div>
-            </div>
-        </div>
-
-        {/* Dependency Lines */}
-        <div className="bg-white/80 rounded-lg p-3 border border-gray-border/70">
-            <div className="font-bold text-primary-dark mb-1.5 text-sm text-center">Dependencies</div>
-            <div className="space-y-2">
-                {lineLegend.map(({ label, sublabel, color }) => (
-                    <div key={label} className="flex flex-col items-center text-center">
-                        <div className="flex items-center gap-2 mb-1">
-                            <div
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-swamp-100">
+                        <div className="flex items-center gap-1.5">
+                            <span className="w-5 h-3.5 bg-[#2ec4b6] rounded border border-primary-dark shrink-0" />
+                            <span className="text-[11px] text-swamp-800">Class</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <span
+                                className="w-5 h-3.5 rounded border border-swamp-900 shrink-0"
                                 style={{
-                                    width: '20px',
-                                    height: '3px',
-                                    backgroundColor: color,
-                                    borderRadius: '1px',
-                                    flexShrink: 0,
+                                    backgroundImage:
+                                        "repeating-linear-gradient(-45deg, #2ec4b6 0px, #2ec4b6 3px, #0b3d3a 3px, #0b3d3a 6px)",
                                 }}
                             />
-                            <span className="text-sm text-gray-700 font-medium">{label}</span>
+                            <span className="text-[11px] text-swamp-800">Interface</span>
                         </div>
-                        <span className="text-xs text-gray-500 leading-tight">{sublabel}</span>
+                        <div className="flex items-center gap-1.5">
+                            <span
+                                className="w-5 h-3.5 rounded border border-swamp-900 shrink-0"
+                                style={{
+                                    backgroundColor: "#2ec4b6",
+                                    backgroundImage: "radial-gradient(#0b3d3a 1.3px, transparent 1.3px)",
+                                    backgroundSize: "5px 5px",
+                                }}
+                            />
+                            <span className="text-[11px] text-swamp-800">Abstract</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <span
+                                className="w-5 h-3.5 rounded border border-swamp-900 shrink-0 flex items-center justify-center"
+                                style={{
+                                    backgroundColor: "#2ec4b6",
+                                    boxShadow: "inset 0 0 0 1.5px #0b3d3a",
+                                }}
+                            >
+                                <span className="w-2 h-1 border border-[#0b3d3a]" />
+                            </span>
+                            <span className="text-[11px] text-swamp-800">Record</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <span
+                                className="w-5 h-3.5 rounded border border-swamp-900 shrink-0"
+                                style={{
+                                    backgroundImage:
+                                        "repeating-linear-gradient(0deg, #2ec4b6 0px, #2ec4b6 2px, #0b3d3a 2px, #0b3d3a 4px)",
+                                }}
+                            />
+                            <span className="text-[11px] text-swamp-800">Enum</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <svg viewBox="0 0 24 16" className="w-5 h-3.5 rounded border border-swamp-900 shrink-0" aria-hidden="true">
+                                <rect width="24" height="16" fill="#2ec4b6" />
+                                <path d="M0 6 L12 2 L24 6 M0 12 L12 8 L24 12" fill="none" stroke="#0b3d3a" strokeWidth="2.4" />
+                            </svg>
+                            <span className="text-[11px] text-swamp-800">Exception</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 col-span-2">
+                            <span
+                                className="w-5 h-3.5 rounded border border-swamp-900 shrink-0 flex items-center justify-center text-[9px] font-extrabold leading-none"
+                                style={{ backgroundColor: "#2ec4b6", color: "#0b3d3a" }}
+                            >
+                                @
+                            </span>
+                            <span className="text-[11px] text-swamp-800">Annotation</span>
+                        </div>
                     </div>
-                ))}
-            </div>
+                </div>
+            </LegendSection>
+
+            {/* Vibration */}
+            <LegendSection title="Motion · Instability" defaultOpen={false}>
+                <div className="grid grid-cols-3 gap-1 pt-1">
+                    <div className="flex flex-col items-center">
+                        <div className="w-3 h-3 bg-primary rounded-full mb-1" />
+                        <span className="text-[11px] text-swamp-800">Stable</span>
+                        <span className="text-[10px] text-swamp-600">I = 0</span>
+                    </div>
+                    <div className="flex flex-col items-center">
+                        <div
+                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
+                            style={{ animation: "vibrate 0.6s infinite" }}
+                        />
+                        <span className="text-[11px] text-swamp-800">Medium</span>
+                        <span className="text-[10px] text-swamp-600">0 &lt; I &lt; 1</span>
+                    </div>
+                    <div className="flex flex-col items-center">
+                        <div
+                            className="w-3 h-3 bg-primary rounded-full mb-1 motion-reduce:!animate-none"
+                            style={{ animation: "vibrate 0.2s infinite" }}
+                        />
+                        <span className="text-[11px] text-swamp-800">Unstable</span>
+                        <span className="text-[10px] text-swamp-600">I = 1</span>
+                    </div>
+                </div>
+            </LegendSection>
         </div>
     </div>
 );
 
-export default DashboardLegend;
+export default React.memo(DashboardLegend);

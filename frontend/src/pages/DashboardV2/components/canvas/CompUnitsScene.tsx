@@ -10,9 +10,7 @@ import type { FlaggedCube } from "./agrupators/CompUnitRow.tsx";
 import DependencyLinesLayer from "./agrupators/DependencyLinesLayer.tsx";
 import type { LineVisibilityMode } from "./agrupators/DependencyLinesLayer.tsx";
 import CameraControls from "./controls/CameraControls.tsx";
-import LayerLabelsOverlay from "./LayerLabelsOverlay.tsx";
 import type { LayerLabelItem } from "./LayerLabelsOverlay.tsx";
-import LayoutModeSwitcher from "./LayoutModeSwitcher.tsx";
 import {
     buildDependencyEdges,
     computeSceneLayout,
@@ -134,13 +132,32 @@ const ContextRestoreInvalidator: React.FC = React.memo(() => {
     return null;
 });
 
+export interface SearchableClassItem {
+    id: string;
+    name: string;
+    packageName: string;
+    layer: string;
+    unit: ProcessedClassInstance;
+}
+
+export interface SceneMetadata {
+    availableModules: ModuleOption[];
+    layerLabelItems: LayerLabelItem[];
+    outwardViolationCount: number | null;
+    searchableClasses: SearchableClassItem[];
+    unitById: Map<string, ProcessedClassInstance>;
+}
+
 interface CompUnitsSceneProps {
     projectData: ProjectAnalysisDTO;
     selectedCube: string | null;
     setSelectedCube: (id: string | null, unit: ProcessedClassInstance | null) => void;
     vibrationEnabled: boolean;
     layoutMode: SceneLayoutMode;
-    onLayoutModeChange: (mode: SceneLayoutMode) => void;
+    lineVisibility: LineVisibilityMode;
+    selectedModule: string | null;
+    cameraResetNonce: number;
+    onSceneMetaChange?: (meta: SceneMetadata) => void;
 }
 
 export interface CompUnitVisual {
@@ -159,33 +176,14 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     setSelectedCube,
     vibrationEnabled,
     layoutMode,
-    onLayoutModeChange,
+    lineVisibility,
+    selectedModule,
+    cameraResetNonce,
+    onSceneMetaChange,
 }) => {
-    const [selectedModule, setSelectedModule] = useState<string | null>(null);
-    const [lineVisibility, setLineVisibility] = useState<LineVisibilityMode>("auto");
     const [hoveredDistrict, setHoveredDistrict] = useState<DistrictPlatformSpec | null>(null);
 
     const effectiveModule = layoutMode === "concentric" ? selectedModule : null;
-
-    const handleLayoutModeChange = useCallback(
-        (nextMode: SceneLayoutMode) => {
-            if (nextMode !== "concentric") {
-                setSelectedModule(null);
-                setLineVisibility((prev) => (prev === "violations" ? "auto" : prev));
-            }
-            setHoveredDistrict(null);
-            onLayoutModeChange(nextMode);
-        },
-        [onLayoutModeChange],
-    );
-
-    const handleSelectedModuleChange = useCallback(
-        (moduleKey: string | null) => {
-            setSelectedModule(moduleKey);
-            setSelectedCube(null, null);
-        },
-        [setSelectedCube],
-    );
 
     const {
         cubes,
@@ -235,6 +233,51 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
         return violations;
     }, [allEdges, layoutMode, ringByCubeId]);
 
+    const layerLabelItems = useMemo<LayerLabelItem[]>(() => {
+        if (legendLabels && legendLabels.length > 0) {
+            return legendLabels;
+        }
+        return [
+            ...rings.map((ring) => ({ label: ring.label, color: ring.color })),
+            ...boxes.map((box) => ({ label: box.label })),
+        ];
+    }, [boxes, legendLabels, rings]);
+
+    const { searchableClasses, unitById } = useMemo(() => {
+        const list: SearchableClassItem[] = [];
+        const map = new Map<string, ProcessedClassInstance>();
+        for (const cube of cubes) {
+            map.set(cube.id, cube.data);
+            const ci = cube.data.classInstance;
+            list.push({
+                id: cube.id,
+                name: ci?.name ?? cube.displayName,
+                packageName: ci?.packageName && ci.packageName !== "default" ? ci.packageName : "",
+                layer: ci?.layerAnnotation ?? "UNKNOWN",
+                unit: cube.data,
+            });
+        }
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        return { searchableClasses: list, unitById: map };
+    }, [cubes]);
+
+    useEffect(() => {
+        onSceneMetaChange?.({
+            availableModules,
+            layerLabelItems,
+            outwardViolationCount,
+            searchableClasses,
+            unitById,
+        });
+    }, [
+        availableModules,
+        layerLabelItems,
+        onSceneMetaChange,
+        outwardViolationCount,
+        searchableClasses,
+        unitById,
+    ]);
+
     const cubesByRow = useMemo(() => {
         const selected = selectedCube ? cubes.find((c) => c.id === selectedCube) : undefined;
         const dependencySet = new Set(selected?.data.classInstance?.classDependencies ?? []);
@@ -278,9 +321,8 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     }
 
     useEffect(() => {
-        setSelectedModule(null);
         setHoveredDistrict(null);
-    }, [projectData]);
+    }, [projectData, layoutMode]);
 
     const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
     const [contextLost, setContextLost] = useState(false);
@@ -331,25 +373,15 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                 setSelectedCube(null, null);
                 return;
             }
-            const unit = cubes.find((c) => c.id === id)?.data ?? null;
+            const unit = unitById.get(id) ?? null;
             setSelectedCube(id, unit);
         },
-        [cubes, setSelectedCube],
+        [unitById, setSelectedCube],
     );
-
-    const layerLabelItems = useMemo<LayerLabelItem[]>(() => {
-        if (legendLabels && legendLabels.length > 0) {
-            return legendLabels;
-        }
-        return [
-            ...rings.map((ring) => ({ label: ring.label, color: ring.color })),
-            ...boxes.map((box) => ({ label: box.label })),
-        ];
-    }, [boxes, legendLabels, rings]);
 
     return (
         <div
-            className="relative w-full h-full min-h-0"
+            className="relative w-full h-full min-h-0 bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)]"
             onPointerLeave={() => setHoveredDistrict(null)}
         >
             <Canvas
@@ -368,13 +400,13 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     }
                 }}
             >
-                <ambientLight intensity={0.5} />
+                <ambientLight intensity={0.55} />
                 <directionalLight position={[5, 10, 7]} intensity={1} />
                 <ContextRestoreInvalidator />
                 <CameraFitter
                     bounds={bounds}
                     cameraPreset={cameraPreset}
-                    fitKey={`${projectVersionRef.current}-${layoutMode}-${effectiveModule ?? "all"}`}
+                    fitKey={`${projectVersionRef.current}-${layoutMode}-${effectiveModule ?? "all"}-${cameraResetNonce}`}
                 />
 
                 {platforms.map((platform) => (
@@ -429,46 +461,32 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
             {contextLost && (
                 <div
                     role="alert"
-                    className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-white/90 p-6 text-center"
+                    className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm p-6 text-center"
                 >
-                    <p className="text-base font-semibold text-gray-800 mb-2">
+                    <p className="text-base font-semibold text-swamp-900 mb-2">
                         WebGL rendering context was lost.
                     </p>
-                    <p className="text-sm text-gray-600 mb-4">
+                    <p className="text-sm text-swamp-700 mb-4">
                         Waiting for the browser to restore the graphics context, or reload the page.
                     </p>
                     <button
                         type="button"
                         onClick={() => window.location.reload()}
-                        className="px-4 py-2 rounded-lg bg-swamp-600 text-white text-sm font-medium hover:bg-swamp-700 transition-colors"
+                        className="px-4 py-2 rounded-lg bg-gradient-to-r from-primary to-bright-turquoise-500 text-white text-sm font-medium hover:brightness-105 transition-all cursor-pointer"
                     >
                         Reload page
                     </button>
                 </div>
             )}
-            <LayerLabelsOverlay
-                items={layerLabelItems}
-                violationCount={outwardViolationCount}
-                violationScopeLabel={effectiveModule ? `${effectiveModule} only` : null}
-            />
-            <LayoutModeSwitcher
-                mode={layoutMode}
-                onChange={handleLayoutModeChange}
-                lineVisibility={lineVisibility}
-                onLineVisibilityChange={setLineVisibility}
-                availableModules={availableModules}
-                selectedModule={effectiveModule}
-                onSelectedModuleChange={handleSelectedModuleChange}
-            />
             {hoveredDistrict && (
                 <div
                     aria-live="polite"
-                    className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-10 max-w-[90%] truncate rounded-lg bg-white/95 px-3 py-1.5 text-xs text-swamp-900 shadow border border-gray-border/80 flex items-center gap-1.5"
+                    className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[85%] truncate rounded-full bg-white/90 backdrop-blur-md px-3.5 py-1.5 text-xs text-swamp-900 shadow-md border border-bright-turquoise-200/90 flex items-center gap-1.5"
                 >
-                    <span className="font-semibold text-swamp-700">
+                    <span className="font-semibold text-primary-dark">
                         {hoveredDistrict.breadcrumb.join(" › ")}
                     </span>
-                    <span className="text-gray-500">
+                    <span className="text-swamp-600">
                         ({hoveredDistrict.classCount}{" "}
                         {hoveredDistrict.classCount === 1 ? "class" : "classes"})
                     </span>
