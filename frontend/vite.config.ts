@@ -3,7 +3,11 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react-swc'
 import path from 'path'
 
-const normalizedBasePath = (process.env.VITE_BASE_PATH ?? '').trim().replace(/^\/+|\/+$/g, '')
+const normalizedBasePath = (process.env.VITE_BASE_PATH ?? '')
+  .trim()
+  .split('/')
+  .filter(Boolean)
+  .join('/')
 const base = normalizedBasePath ? `/${normalizedBasePath}/` : '/'
 
 // https://vitejs.dev/config/

@@ -200,7 +200,8 @@ You can build a self-contained desktop executable/installer locally for **Window
   ```bash
   sudo apt-get update && sudo apt-get install -y \
     libwebkit2gtk-4.1-dev build-essential curl wget file \
-    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+    libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+    libfuse2 squashfs-tools xdg-utils desktop-file-utils
   ```
 
 ### Build on Windows (PowerShell)
@@ -236,7 +237,11 @@ pnpm --dir frontend install --frozen-lockfile
 pnpm --dir desktop install --frozen-lockfile
 
 # 3. Build Linux packages (.deb and .AppImage)
-NO_STRIP=true pnpm --dir desktop tauri build --bundles deb,appimage
+# Export bundled JRE lib paths so linuxdeploy can resolve libjvm.so for AppImage
+JRE_DIR="$(pwd)/desktop/src-tauri/resources/jre"
+LD_LIBRARY_PATH="${JRE_DIR}/lib/server:${JRE_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true \
+  pnpm --dir desktop tauri build --bundles deb,appimage
 ```
 
 **Generated outputs:**

@@ -84,14 +84,15 @@ const ClassSearchModal: React.FC<ClassSearchModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Search classes"
-            onClick={onClose}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-swamp-950/25 backdrop-blur-xs pt-[12vh] px-4"
+            className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4"
         >
-            <div
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={handleKeyDown}
-                className="w-full max-w-lg rounded-2xl bg-white/95 backdrop-blur-xl shadow-2xl border border-bright-turquoise-200/90 overflow-hidden"
-            >
+            <button
+                type="button"
+                aria-label="Close search"
+                onClick={onClose}
+                className="fixed inset-0 bg-swamp-950/25 backdrop-blur-xs cursor-default"
+            />
+            <div className="relative z-10 w-full max-w-lg rounded-2xl bg-white/95 backdrop-blur-xl shadow-2xl border border-bright-turquoise-200/90 overflow-hidden">
                 {/* Search input */}
                 <div className="flex items-center gap-2.5 px-4 py-3 border-b border-swamp-100">
                     <FiSearch className="w-4 h-4 text-primary-dark shrink-0" aria-hidden={true} />
@@ -100,6 +101,7 @@ const ClassSearchModal: React.FC<ClassSearchModalProps> = ({
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={handleKeyDown}
                         placeholder="Search class by name, package, or layer..."
                         className="flex-1 bg-transparent text-sm text-swamp-950 placeholder:text-swamp-500 focus:outline-none"
                     />

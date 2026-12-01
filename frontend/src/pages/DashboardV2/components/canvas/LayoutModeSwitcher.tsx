@@ -187,6 +187,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                                 </div>
                             </div>
                             <label htmlFor="vibration-toggle" className="relative inline-flex items-center cursor-pointer">
+                                <span className="sr-only">Instability Vibration</span>
                                 <input
                                     type="checkbox"
                                     role="switch"

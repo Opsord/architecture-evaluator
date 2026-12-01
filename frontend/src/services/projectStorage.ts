@@ -71,7 +71,8 @@ export async function listSavedProjects(): Promise<SavedProjectMeta[]> {
                     .sort((a, b) => b.savedAt - a.savedAt);
                 resolve(metas);
             };
-            request.onerror = () => reject(request.error);
+            request.onerror = () =>
+                reject(request.error ?? new Error("IndexedDB request failed"));
             tx.oncomplete = () => db.close();
         });
     } catch {
@@ -89,7 +90,8 @@ export async function getSavedProject(id: string): Promise<SavedProjectRecord | 
             request.onsuccess = () => {
                 resolve((request.result as SavedProjectRecord | undefined) ?? null);
             };
-            request.onerror = () => reject(request.error);
+            request.onerror = () =>
+                reject(request.error ?? new Error("IndexedDB request failed"));
             tx.oncomplete = () => db.close();
         });
     } catch {
@@ -110,7 +112,7 @@ export async function saveProjectRecord(record: SavedProjectRecord): Promise<voi
             };
             tx.onerror = () => {
                 db.close();
-                reject(tx.error);
+                reject(tx.error ?? new Error("IndexedDB transaction failed"));
             };
         });
     } catch (error) {
@@ -131,7 +133,7 @@ export async function deleteSavedProject(id: string): Promise<void> {
             };
             tx.onerror = () => {
                 db.close();
-                reject(tx.error);
+                reject(tx.error ?? new Error("IndexedDB transaction failed"));
             };
         });
     } catch (error) {
