@@ -12,6 +12,7 @@ on:
       - 'frontend/Dockerfile'
       - 'frontend/package.json'
       - 'frontend/pnpm-lock.yaml'
+      - 'frontend/pnpm-workspace.yaml'
       - '.github/workflows/docker.yml'
   pull_request:
     types: [opened, synchronize, reopened]
@@ -23,6 +24,7 @@ on:
       - 'frontend/Dockerfile'
       - 'frontend/package.json'
       - 'frontend/pnpm-lock.yaml'
+      - 'frontend/pnpm-workspace.yaml'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 

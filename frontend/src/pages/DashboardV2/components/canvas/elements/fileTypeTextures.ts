@@ -110,7 +110,7 @@ function drawAnnotationAt(ctx: CanvasRenderingContext2D, size: number): void {
     ctx.fillText("@", size / 2, size / 2 + 8);
 }
 
-export function getFileTypeTexture(fileType?: JavaFileType | string): CanvasTexture | null {
+export function getFileTypeTexture(fileType?: JavaFileType | (string & {})): CanvasTexture | null {
     if (!fileType || fileType === "CLASS" || fileType === "UNKNOWN") {
         return null;
     }

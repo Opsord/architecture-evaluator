@@ -35,8 +35,8 @@ architecture-evaluator-frontend/   # Vite app — run all commands here
 
 ## Prerequisites
 
-- Node.js 18+ (20 used in Docker)
-- [pnpm](https://pnpm.io/) 10 (Corepack: `corepack enable`)
+- Node.js 26 LTS (`>=26`, used in Docker and CI)
+- [pnpm](https://pnpm.io/) 12+ (`npm install -g pnpm@12.18.0` or standalone installer)
 - Backend on **http://localhost:8080** for real analyses (Vite proxies `/api/orchestrator`)
 
 ## Run locally
@@ -53,7 +53,7 @@ Open **http://localhost:5173**.
 | Script | What it does |
 |--------|----------------|
 | `pnpm dev` | Vite dev server + API proxy |
-| `pnpm lint` | ESLint |
+| `pnpm lint` | Oxlint (type-aware) |
 | `pnpm build` | Typecheck + production bundle |
 | `pnpm preview` | Serve the production build |
 

@@ -162,7 +162,7 @@ const CubeElement: React.FC<CubeProps> = ({
     const posZ = position[2];
 
     useEffect(() => {
-        if (!shouldVibrate && groupRef.current) {
+        if (!shouldVibrate && groupRef.current?.position) {
             groupRef.current.position.set(posX, posY, posZ);
             invalidate();
         }

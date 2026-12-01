@@ -95,7 +95,7 @@ architecture-evaluator/
 │   │   ├── hooks/                    # Shared analysis hook (AbortController & error state)
 │   │   ├── services/                 # Axios API client (180s timeout, ProblemDetail parsing, Tauri runtime bridge)
 │   │   └── types/                    # TypeScript DTOs aligned with backend models
-│   ├── Dockerfile                    # Multi-stage Node 20 build -> Nginx Alpine runtime
+│   ├── Dockerfile                    # Multi-stage Node 26 build -> Nginx Alpine runtime
 │   └── package.json
 ├── desktop/                     # Tauri v2 desktop wrapper (Windows & Linux)
 │   ├── scripts/                      # Backend Fat JAR + custom jlink JRE staging scripts (.ps1 / .sh)
@@ -112,10 +112,10 @@ architecture-evaluator/
 | Layer | Technologies |
 |-------|-------------|
 | **Backend** | Java 21 LTS, Spring Boot 3.4.5, Spring Web, Spring Actuator, JavaParser 3.26.3, Apache Commons Compress 1.27.1, Lombok, JUnit 5, Mockito, JaCoCo |
-| **Frontend** | React 19, TypeScript 5.8, Vite 6, Tailwind CSS v4, Three.js 0.177, `@react-three/fiber`, `@react-three/drei`, Axios, pnpm 10 |
+| **Frontend** | React 19, TypeScript 7, Vite 6, Tailwind CSS v4, Three.js 0.177, `@react-three/fiber`, `@react-three/drei`, Axios, pnpm 12 |
 | **Desktop** | Tauri v2, Rust, bundled custom JRE 21 (`jlink`), Spring Boot loopback sidecar with per-session token |
 | **Infrastructure** | Docker (multi-stage builds, non-root backend user, container `HEALTHCHECK`), Docker Compose, Nginx |
-| **CI / Quality** | GitHub Actions (`backend.yml`, `frontend.yml`, `docker.yml`, `release-desktop.yml`), SonarCloud, ESLint 9 |
+| **CI / Quality** | GitHub Actions (`backend.yml`, `frontend.yml`, `docker.yml`, `release-desktop.yml`), SonarCloud, Oxlint |
 
 ---
 
@@ -127,8 +127,8 @@ Choose one of the following setups:
   - **Docker** and **Docker Compose** (v2+)
 - **Local development setup:**
   - **Java 21 LTS** (JDK 21, e.g., Eclipse Temurin)
-  - **Node.js 20+** (Node 18+ supported)
-  - **pnpm 10+** (enable via `corepack enable`)
+  - **Node.js 26 LTS** (`>=26`)
+  - **pnpm 12+** (`npm install -g pnpm@12.18.0` or standalone installer)
 
 ---
 
@@ -177,7 +177,6 @@ The API will listen on `http://localhost:8080`. Enabling the `dev` profile also 
 
 ```bash
 cd frontend
-corepack enable
 pnpm install
 pnpm dev
 ```
@@ -195,7 +194,7 @@ You can build a self-contained desktop executable/installer locally for **Window
 ### Desktop Build Prerequisites
 
 - **Java 21 LTS JDK** (with `jlink`, e.g., Eclipse Temurin 21)
-- **Node.js 20+** and **pnpm 10+** (`corepack enable`)
+- **Node.js 26 LTS** (`>=26`) and **pnpm 12+**
 - **Rust stable toolchain** (`rustc` and `cargo`)
 - **Linux only (Debian/Ubuntu):**
   ```bash

@@ -14,7 +14,7 @@ pnpm build       # tsc -b && vite build
 pnpm preview
 ```
 
-Package manager is **pnpm** (`packageManager` in `package.json`). Enable with `corepack enable`. Do not add `package-lock.json`. Node 20 is what the Dockerfile uses; Node 18+ should work. There is **no unit-test script**. Do not run pnpm from the git root.
+Package manager is **pnpm 12** (`packageManager` in `package.json`). Do not add `package-lock.json`. Node 26 LTS (`>=26`) is required and used in Docker and CI. Linting uses **Oxlint** (`oxlint --type-aware` with `oxlint-tsgolint`) and TypeScript 7. There is **no unit-test script**. Do not run pnpm from the git root.
 
 Dev proxy: `/api/orchestrator` → `http://localhost:8080`. The backend must be running for zip/GitHub analysis. CORS on the backend already allows `5173`.
 
@@ -40,7 +40,7 @@ In **DEV only**, `ProjectContext` dynamically imports `src/services/MockData/res
 - `Canvas frameloop` is `"always"` while vibration is on and the tab is visible, and `"demand"` when vibration is off or the tab is hidden.
 - Axios calls from `UploadForm` / `GitHubForm` share `useProjectAnalysis` (abort on unmount, `finally` clears loading only if the in-flight controller is still current, inline `role="alert"` error banner from RFC 7807 `ProblemDetail`).
 - Keep unused dependencies out of `package.json` (no router/charts unless the UI actually uses them).
-- Install and run with **pnpm**. After dependency changes, commit `pnpm-lock.yaml`. If a native package needs a postinstall (SWC, esbuild, Tailwind oxide), add it to `pnpm.onlyBuiltDependencies`.
+- Install and run with **pnpm**. After dependency changes, commit `pnpm-lock.yaml`. If a native package needs a postinstall (SWC, esbuild, Tailwind oxide), allow it under `allowBuilds` in `pnpm-workspace.yaml`.
 - Keep `@types/three` as a direct devDependency. pnpm does not hoist Three.js types the way npm did, and `tsc -b` fails without them.
 
 ## Gotchas

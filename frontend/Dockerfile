@@ -1,13 +1,13 @@
 # Multi-stage build for React + Vite + TypeScript application
 
 # Stage 1: Build the application
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
-RUN corepack enable && corepack prepare pnpm@10.15.1 --activate
+RUN npm install -g pnpm@12.18.0
 
-COPY package.json pnpm-lock.yaml .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
