@@ -91,7 +91,7 @@ jobs:
             is_linux: false
           - label: linux-x64
             os: ubuntu-22.04
-            bundles: deb
+            bundles: deb,appimage
             is_linux: true
 
     runs-on: ${{ matrix.os }}
@@ -173,6 +173,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
           VITE_BASE_PATH: ''
@@ -188,7 +190,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
           VITE_BASE_PATH: ''
-        run: pnpm tauri build --bundles ${{ matrix.bundles }}
+        run: pnpm tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Upload dry-run artifacts
         if: github.event_name == 'workflow_dispatch'

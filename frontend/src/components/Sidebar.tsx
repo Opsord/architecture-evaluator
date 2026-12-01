@@ -14,6 +14,7 @@ import {
 import { useNavigation } from "../context/NavigationContext";
 import type { PageType } from "../context/NavigationContext";
 import { IS_DEMO_MODE, REPO_URL } from "../config/demo";
+import DesktopUpdateControl from "./DesktopUpdateControl";
 
 const STORAGE_KEY = "archev.sidebar.collapsed";
 
@@ -167,6 +168,7 @@ const Sidebar: React.FC = () => {
         </nav>
 
         <div className="px-4 py-3 border-t border-swamp-100 flex flex-col gap-3 bg-swamp-50/40">
+          <DesktopUpdateControl />
           {IS_DEMO_MODE && (
             <span className="inline-flex self-start items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide bg-bright-turquoise-100/80 text-bright-turquoise-900 border border-bright-turquoise-200">
               <span className="w-2 h-2 rounded-full bg-bright-turquoise-500 animate-pulse" />
@@ -260,6 +262,7 @@ const Sidebar: React.FC = () => {
 
         {/* Bottom status, meta links & expand control */}
         <div className="border-t border-swamp-100 p-3 flex flex-col gap-2.5 items-center bg-swamp-50/40">
+          <DesktopUpdateControl collapsed={collapsed} />
           {IS_DEMO_MODE &&
             (collapsed ? (
               <span

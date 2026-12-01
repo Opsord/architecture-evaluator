@@ -19,6 +19,8 @@ pub fn run() {
     let shutdown_manager = backend_manager.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(backend_manager.clone())
         .invoke_handler(tauri::generate_handler![get_backend_status, restart_backend])
         .setup(move |app| {
