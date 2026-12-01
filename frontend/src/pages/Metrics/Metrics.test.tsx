@@ -43,7 +43,16 @@ describe('Metrics page', () => {
 
   it('renders metrics table, sorts columns, filters by layer/search and jumps to 3D dashboard', async () => {
     const user = userEvent.setup()
-    mockProjectState.projectData = makeProjectDTO()
+    const base = makeProjectDTO()
+    if (base.controllers?.[0]?.classAnalysisInstance?.complexityMetrics) {
+      base.controllers[0].classAnalysisInstance.complexityMetrics.approxMcCabeCC = 48
+      base.controllers[0].classAnalysisInstance.complexityMetrics.maxMethodMcCabeCC = 48
+    }
+    if (base.services?.[0]?.classAnalysisInstance?.complexityMetrics) {
+      base.services[0].classAnalysisInstance.complexityMetrics.approxMcCabeCC = 25
+      base.services[0].classAnalysisInstance.complexityMetrics.maxMethodMcCabeCC = 25
+    }
+    mockProjectState.projectData = base
 
     render(<Metrics />)
     expect(screen.getByText('OrderController')).toBeInTheDocument()
@@ -68,6 +77,14 @@ describe('Metrics page', () => {
     await user.type(searchInput, 'NonExistentClassXYZ')
     expect(screen.queryByText('OrderService')).not.toBeInTheDocument()
     await user.clear(searchInput)
+
+    // Filter by layer buttons if present
+    for (const label of ['Controllers', 'Services', 'Repositories', 'Entities', 'All']) {
+      const btn = screen.queryByRole('button', { name: new RegExp(`^${label}`, 'i') })
+      if (btn) {
+        await user.click(btn)
+      }
+    }
 
     // Filter by layer if select/buttons exist
     const layerSelect = screen.queryByRole('combobox')

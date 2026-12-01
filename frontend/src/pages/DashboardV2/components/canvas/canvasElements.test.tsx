@@ -36,6 +36,7 @@ import CubeElement from './elements/CubeElement'
 import DependencyLinesLayer from './agrupators/DependencyLinesLayer'
 import RadialSectors from './elements/RadialSectors'
 import DistrictPlatform from './elements/DistrictPlatform'
+import DependencyLine from './elements/DependencyLine'
 import LayerLabelsOverlay from './LayerLabelsOverlay'
 import type { DependencyEdge } from './layouts/types'
 
@@ -241,9 +242,41 @@ describe('3D canvas elements & agrupators', () => {
             size: [10, 0.5, 10],
             color: '#bae6fd',
           }}
-          isHovered={false}
+          isHovered={true}
           onHoverStart={vi.fn()}
           onHoverEnd={vi.fn()}
+        />
+        <DependencyLine
+          source="A"
+          target="B"
+          from={[0, 0, 0]}
+          to={[5, 2, 0]}
+          direction="outgoing"
+          isViolation={true}
+          violationMessage="Violation msg"
+          bidirectional={true}
+          sourceLabel="A"
+          targetLabel="B"
+          arcDirection="up"
+          isHovered={true}
+          isConnected={true}
+          setHoveredLine={vi.fn()}
+        />
+        <DependencyLine
+          source="B"
+          target="A"
+          from={[0, 0, 0]}
+          to={[5, 0, 0]}
+          direction="incoming"
+          isViolation={false}
+          bidirectional={false}
+          sourceLabel="B"
+          targetLabel="A"
+          arcDirection="front"
+          dense={true}
+          isHovered={false}
+          isConnected={false}
+          setHoveredLine={vi.fn()}
         />
       </>,
     )
