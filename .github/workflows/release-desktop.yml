@@ -164,6 +164,13 @@ jobs:
         shell: bash
         run: bash ./desktop/scripts/prepare-backend.sh
 
+      - name: Export bundled JRE library paths for AppImage linuxdeploy
+        if: matrix.is_linux
+        shell: bash
+        run: |
+          JRE_DIR="${GITHUB_WORKSPACE}/desktop/src-tauri/resources/jre"
+          echo "LD_LIBRARY_PATH=${JRE_DIR}/lib/server:${JRE_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" >> "${GITHUB_ENV}"
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
