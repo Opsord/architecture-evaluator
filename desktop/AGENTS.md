@@ -21,15 +21,11 @@ pnpm --dir desktop tauri build --bundles nsis          # Windows
 
 ## Release & Linux Bundling Gotchas (Read Before Changing `desktop/` or `release-desktop.yml`)
 
-1. **AppImage + bundled JRE (`ERROR: Could not find dependency: libjvm.so`):**
-   - Tauri places `bundle.resources` (`resources/jre`) under `AppDir/usr/lib/<productName>/jre/`.
-   - `linuxdeploy` scans every ELF binary in `AppDir/usr/lib/`, including `jre/lib/libzip.so`, which links against `libjvm.so` inside `jre/lib/server/`.
-   - **Required fix:** Before running `tauri build` with `appimage` on Linux (both locally and in `.github/workflows/release-desktop.yml`), export `LD_LIBRARY_PATH` pointing to the staged JRE libraries:
-     ```bash
-     JRE_DIR="$(pwd)/desktop/src-tauri/resources/jre"
-     export LD_LIBRARY_PATH="${JRE_DIR}/lib/server:${JRE_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-     ```
-   - Also keep `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_STRIP=true` on Ubuntu 22.04 runners, and `"bundle.linux.appimage.bundleMediaFramework": false` in `desktop/src-tauri/tauri.conf.json`.
+1. **AppImage + bundled JRE (Linux `jre.tar.gz` archive):**
+   - On Linux, `prepare-backend.sh` packages the `jlink` JRE 21 into a single `src-tauri/resources/jre.tar.gz` archive (declared in `src-tauri/tauri.linux.conf.json`, while Windows keeps unpacked `resources/jre` in `src-tauri/tauri.windows.conf.json`).
+   - This prevents `linuxdeploy` from scanning JRE `.so` files (avoiding `libjvm.so` lookup errors, duplicate libraries, `patchelf` RPATH mutations, and `libfreetype.so` conflicts with GTK/WebKitGTK).
+   - At runtime on Linux, `src-tauri/src/backend.rs` extracts `jre.tar.gz` once into `app_local_data_dir()/runtime/jre-<version>/` (atomic temp dir + rename) and cleans up older `jre-*` directories after updates.
+   - Keep `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_STRIP=true` on Ubuntu 22.04 runners, and `"bundle.linux.appimage.bundleMediaFramework": false` in `desktop/src-tauri/tauri.linux.conf.json`.
    - In `.github/workflows/release-desktop.yml`, Linux system packages are installed via `awalsh128/cache-apt-pkgs-action@v2` (bump its `version` input if you need to invalidate the apt cache), releases use `tauri-apps/tauri-action@v1`, and the `workflow_dispatch` dry-run step uses `shell: bash` so `--config` JSON quoting works on both Windows and Linux.
 
 2. **`@tauri-apps/cli` version pin (`hash mismatch` on `libgsttauriasset-x86_64.so`):**

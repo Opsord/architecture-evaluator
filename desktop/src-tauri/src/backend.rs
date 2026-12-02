@@ -236,28 +236,165 @@ fn resolve_backend_binaries(app: &AppHandle) -> Result<(PathBuf, PathBuf), Strin
         "jre/bin/java"
     };
 
-    if let (Ok(java_res), Ok(jar_res)) = (
-        app.path().resolve(java_rel, BaseDirectory::Resource),
-        app.path().resolve("backend/app.jar", BaseDirectory::Resource),
-    ) {
-        if java_res.is_file() && jar_res.is_file() {
-            return Ok((java_res, jar_res));
+    let jar_path = resolve_backend_jar(app)?;
+
+    if let Ok(java_res) = app.path().resolve(java_rel, BaseDirectory::Resource) {
+        if java_res.is_file() {
+            return Ok((java_res, jar_path));
         }
     }
 
     #[cfg(debug_assertions)]
     {
-        let dev_resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
-        let dev_java = dev_resources.join(java_rel);
-        let dev_jar = dev_resources.join("backend/app.jar");
-        if dev_java.is_file() && dev_jar.is_file() {
-            return Ok((dev_java, dev_jar));
+        let dev_java = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(java_rel);
+        if dev_java.is_file() {
+            return Ok((dev_java, jar_path));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(archive_path) = resolve_linux_jre_archive(app) {
+            let java_bin = ensure_linux_jre_extracted(app, &archive_path)?;
+            return Ok((java_bin, jar_path));
         }
     }
 
     Err(format!(
         "Bundled Java runtime or backend JAR not found. Run the prepare-backend script before building."
     ))
+}
+
+fn resolve_backend_jar(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Ok(jar_res) = app.path().resolve("backend/app.jar", BaseDirectory::Resource) {
+        if jar_res.is_file() {
+            return Ok(jar_res);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    {
+        let dev_jar = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("backend/app.jar");
+        if dev_jar.is_file() {
+            return Ok(dev_jar);
+        }
+    }
+
+    Err(String::from(
+        "Bundled backend JAR not found. Run the prepare-backend script before building.",
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_linux_jre_archive(app: &AppHandle) -> Option<PathBuf> {
+    if let Ok(archive_res) = app.path().resolve("jre.tar.gz", BaseDirectory::Resource) {
+        if archive_res.is_file() {
+            return Some(archive_res);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    {
+        let dev_archive = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("jre.tar.gz");
+        if dev_archive.is_file() {
+            return Some(dev_archive);
+        }
+    }
+
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn ensure_linux_jre_extracted(app: &AppHandle, archive_path: &Path) -> Result<PathBuf, String> {
+    use flate2::read::GzDecoder;
+    use std::os::unix::fs::PermissionsExt;
+    use tar::Archive;
+
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| format!("Unable to resolve app local data directory: {e}"))?;
+    let runtime_dir = data_dir.join("runtime");
+    let version = app.package_info().version.to_string();
+    let target_name = format!("jre-{version}");
+    let target_dir = runtime_dir.join(&target_name);
+    let java_bin = target_dir.join("bin/java");
+
+    if java_bin.is_file() {
+        return Ok(java_bin);
+    }
+
+    fs::create_dir_all(&runtime_dir)
+        .map_err(|e| format!("Unable to create runtime directory: {e}"))?;
+
+    let tmp_dir = runtime_dir.join(format!("{target_name}.tmp-{}", std::process::id()));
+    if tmp_dir.exists() {
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+    fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Unable to create temporary JRE directory: {e}"))?;
+
+    let extract_result = (|| -> Result<(), String> {
+        let file = fs::File::open(archive_path)
+            .map_err(|e| format!("Unable to open bundled JRE archive: {e}"))?;
+        let decoder = GzDecoder::new(file);
+        let mut archive = Archive::new(decoder);
+        archive
+            .unpack(&tmp_dir)
+            .map_err(|e| format!("Unable to extract bundled JRE archive: {e}"))?;
+
+        for rel in ["bin/java", "lib/jspawnhelper"] {
+            let path = tmp_dir.join(rel);
+            if path.is_file() {
+                let mut perms = fs::metadata(&path)
+                    .map_err(|e| format!("Unable to read permissions for {rel}: {e}"))?
+                    .permissions();
+                perms.set_mode(perms.mode() | 0o111);
+                fs::set_permissions(&path, perms)
+                    .map_err(|e| format!("Unable to set executable bit on {rel}: {e}"))?;
+            }
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = extract_result {
+        let _ = fs::remove_dir_all(&tmp_dir);
+        return Err(err);
+    }
+
+    if target_dir.exists() {
+        let _ = fs::remove_dir_all(&target_dir);
+    }
+    if let Err(e) = fs::rename(&tmp_dir, &target_dir) {
+        let _ = fs::remove_dir_all(&tmp_dir);
+        if !java_bin.is_file() {
+            return Err(format!("Unable to finalize extracted JRE directory: {e}"));
+        }
+    }
+
+    if let Ok(entries) = fs::read_dir(&runtime_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if name_str.starts_with("jre-") && name_str != target_name {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    if !java_bin.is_file() {
+        return Err(String::from(
+            "Extracted JRE is missing bin/java executable.",
+        ));
+    }
+
+    Ok(java_bin)
 }
 
 fn prepare_log_file(app: &AppHandle) -> Result<PathBuf, String> {

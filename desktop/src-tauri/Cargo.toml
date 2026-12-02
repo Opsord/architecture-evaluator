@@ -30,3 +30,5 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+flate2 = "1"
+tar = "0.4"

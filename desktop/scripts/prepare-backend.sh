@@ -7,6 +7,9 @@ BACKEND_DIR="${REPO_ROOT}/backend"
 RESOURCES_DIR="${REPO_ROOT}/desktop/src-tauri/resources"
 BACKEND_OUT_DIR="${RESOURCES_DIR}/backend"
 JRE_OUT_DIR="${RESOURCES_DIR}/jre"
+JRE_ARCHIVE="${RESOURCES_DIR}/jre.tar.gz"
+JRE_STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "${JRE_STAGE_DIR}"' EXIT
 
 SKIP_MAVEN_BUILD=false
 if [[ "${1:-}" == "--skip-maven-build" ]]; then
@@ -41,7 +44,7 @@ mkdir -p "${BACKEND_OUT_DIR}"
 cp -f "${JARS[0]}" "${BACKEND_OUT_DIR}/app.jar"
 echo "[prepare-backend] Copied $(basename "${JARS[0]}") -> ${BACKEND_OUT_DIR}/app.jar"
 
-rm -rf "${JRE_OUT_DIR}"
+rm -rf "${JRE_OUT_DIR}" "${JRE_ARCHIVE}"
 
 JLINK_MODULES="java.base,java.logging,java.xml,java.sql,java.desktop,java.management,java.naming,java.instrument,java.security.jgss,jdk.unsupported,jdk.crypto.ec,jdk.charsets"
 
@@ -52,11 +55,14 @@ jlink \
     --no-man-pages \
     --no-header-files \
     --compress=zip-6 \
-    --output "${JRE_OUT_DIR}"
+    --output "${JRE_STAGE_DIR}/jre"
 
-chmod +x "${JRE_OUT_DIR}/bin/java"
-if [[ -f "${JRE_OUT_DIR}/lib/jspawnhelper" ]]; then
-    chmod +x "${JRE_OUT_DIR}/lib/jspawnhelper"
+chmod +x "${JRE_STAGE_DIR}/jre/bin/java"
+if [[ -f "${JRE_STAGE_DIR}/jre/lib/jspawnhelper" ]]; then
+    chmod +x "${JRE_STAGE_DIR}/jre/lib/jspawnhelper"
 fi
+
+echo "[prepare-backend] Archiving custom JRE into ${JRE_ARCHIVE}..."
+tar -czf "${JRE_ARCHIVE}" -C "${JRE_STAGE_DIR}/jre" .
 
 echo "[prepare-backend] Done. Resources ready in ${RESOURCES_DIR}"

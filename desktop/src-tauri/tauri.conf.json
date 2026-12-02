@@ -37,13 +37,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/backend/app.jar": "backend/app.jar",
-      "resources/jre": "jre"
-    },
-    "linux": {
-      "appimage": {
-        "bundleMediaFramework": false
-      }
+      "resources/backend/app.jar": "backend/app.jar"
     }
   },
   "plugins": {
