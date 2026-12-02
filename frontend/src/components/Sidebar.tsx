@@ -8,12 +8,13 @@ import {
   FiFolder,
   FiGithub,
   FiHome,
+  FiInfo,
   FiMenu,
   FiX,
 } from "react-icons/fi";
 import { useNavigation } from "../context/NavigationContext";
 import type { PageType } from "../context/NavigationContext";
-import { IS_DEMO_MODE, REPO_URL } from "../config/demo";
+import { IS_DEMO_MODE, REPO_URL, THESIS_INFO } from "../config/demo";
 import DesktopUpdateControl from "./DesktopUpdateControl";
 
 const STORAGE_KEY = "archev.sidebar.collapsed";
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: FiBox },
   { id: "metrics", label: "Metrics", icon: FiBarChart2 },
   { id: "instructions", label: "Guide", icon: FiBookOpen },
+  { id: "about", label: "About", icon: FiInfo },
 ];
 
 const Sidebar: React.FC = () => {
@@ -203,6 +205,15 @@ const Sidebar: React.FC = () => {
               >
                 Issues
               </a>
+              <span aria-hidden="true" className="text-swamp-300">·</span>
+              <a
+                href={THESIS_INFO.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-primary-dark hover:underline transition-colors"
+              >
+                Thesis
+              </a>
             </div>
             <span className="text-[11px] text-swamp-500">
               © {new Date().getFullYear()} ArchEv
@@ -329,6 +340,15 @@ const Sidebar: React.FC = () => {
                   className="hover:text-primary-dark hover:underline transition-colors"
                 >
                   Issues
+                </a>
+                <span aria-hidden="true" className="text-swamp-300">·</span>
+                <a
+                  href={THESIS_INFO.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary-dark hover:underline transition-colors"
+                >
+                  Thesis
                 </a>
               </div>
               <span className="text-center text-[11px] text-swamp-500">

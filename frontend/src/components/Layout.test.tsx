@@ -7,6 +7,7 @@ vi.mock('../pages/Home', () => ({ default: () => <div>Home Page</div> }))
 vi.mock('../pages/ProjectLoad', () => ({ default: () => <div>ProjectLoad Page</div> }))
 vi.mock('../pages/Metrics', () => ({ default: () => <div>Metrics Page</div> }))
 vi.mock('../pages/Instructions', () => ({ default: () => <div>Instructions Page</div> }))
+vi.mock('../pages/About', () => ({ default: () => <div>About Page</div> }))
 vi.mock('../pages/DashboardV2', () => ({ default: () => <div>DashboardV2 Page</div> }))
 
 import Layout from './Layout'
@@ -29,6 +30,9 @@ describe('Layout, Sidebar and MainContent', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Guide' })[0])
     expect(screen.getByText('Instructions Page')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'About' })[0])
+    expect(screen.getByText('About Page')).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'Dashboard' })[0])
     expect(await screen.findByText('DashboardV2 Page')).toBeInTheDocument()

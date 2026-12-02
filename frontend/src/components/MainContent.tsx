@@ -5,6 +5,7 @@ import Home from '../pages/Home';
 import Instructions from '../pages/Instructions';
 import ProjectLoad from '../pages/ProjectLoad';
 import Metrics from '../pages/Metrics';
+import About from '../pages/About';
 
 const DashboardV2 = lazy(() => import('../pages/DashboardV2'));
 
@@ -21,6 +22,8 @@ const MainContent: React.FC = () => {
         return <Metrics />;
       case 'instructions':
         return <Instructions />;
+      case 'about':
+        return <About />;
       case 'dashboard':
         return (
           <ErrorBoundary onGoHome={() => setCurrentPage('home')}>

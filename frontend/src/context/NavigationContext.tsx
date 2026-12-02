@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-export type PageType = 'home' | 'load' | 'dashboard' | 'metrics' | 'instructions';
+export type PageType = 'home' | 'load' | 'dashboard' | 'metrics' | 'instructions' | 'about';
 
 interface NavigationContextType {
   currentPage: PageType;
