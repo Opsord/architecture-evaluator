@@ -7,6 +7,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ImportCategory;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ImportClassifierService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.gradle.GradleFileInstance;
+import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.node.PackageJsonFileInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.pom.PomFileInstance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,34 @@ public class FileAnalysisService {
         return result;
     }
 
+    public List<ProcessedClassInstance> analyseNodeFileInstance(
+            FileInstance fileInstance,
+            Optional<PackageJsonFileInstance> packageJson) {
+        int[] metrics = computeBasicMetrics(fileInstance);
+        Map<ImportCategory, List<String>> classifiedDependencies =
+                importClassifierService.classifyNodeDependencies(packageJson, fileInstance);
+        if (fileInstance.getClasses() == null || fileInstance.getClasses().isEmpty()) {
+            return List.of();
+        }
+
+        List<ProcessedClassInstance> result = new ArrayList<>(fileInstance.getClasses().size());
+        for (var classInstance : fileInstance.getClasses()) {
+            ClassAnalysisInstance analysis = classAnalysisService.analyseClassInstance(
+                    classInstance,
+                    classifiedDependencies);
+            analysis.setClassCount(metrics[0]);
+            analysis.setInterfaceCount(metrics[1]);
+            analysis.setStatementCount(metrics[2]);
+
+            ProcessedClassInstance pci = new ProcessedClassInstance();
+            pci.setClassInstance(classInstance);
+            pci.setClassAnalysisInstance(analysis);
+            result.add(pci);
+        }
+
+        return result;
+    }
+
     private int[] computeBasicMetrics(FileInstance fileInstance) {
         int classCount = 0;
         int interfaceCount = 0;
@@ -70,7 +99,7 @@ public class FileAnalysisService {
                 JavaFileType type = classInstance.getJavaFileType();
                 if (type != null) {
                     switch (type) {
-                        case CLASS, ABSTRACT_CLASS, RECORD, ENUM, EXCEPTION -> classCount++;
+                        case CLASS, ABSTRACT_CLASS, RECORD, ENUM, EXCEPTION, MODULE -> classCount++;
                         case INTERFACE, ANNOTATION -> interfaceCount++;
                         default -> {
                             // UNKNOWN not counted

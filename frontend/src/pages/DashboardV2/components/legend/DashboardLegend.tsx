@@ -14,12 +14,12 @@ const lineLegend = [
     },
     {
         label: "Dependency",
-        sublabel: "Background connection",
+        sublabel: "Background curve or Code City district road",
         color: "#17474a",
     },
     {
         label: "Violation",
-        sublabel: "Inner ring → outer ring (Hexagonal)",
+        sublabel: "Outward ring (Hexagonal) / Reverse tier (Layers)",
         color: "#e53935",
     },
 ];

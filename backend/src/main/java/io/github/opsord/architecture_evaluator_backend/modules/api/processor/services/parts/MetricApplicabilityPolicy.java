@@ -20,7 +20,7 @@ public final class MetricApplicabilityPolicy {
             return true;
         }
         return switch (type) {
-            case INTERFACE, ANNOTATION, ENUM, EXCEPTION, RECORD -> false;
+            case INTERFACE, ANNOTATION, ENUM, EXCEPTION, RECORD, MODULE -> false;
             case CLASS, ABSTRACT_CLASS, UNKNOWN -> true;
         };
     }
@@ -35,7 +35,7 @@ public final class MetricApplicabilityPolicy {
         }
         return switch (type) {
             case INTERFACE, ANNOTATION -> false;
-            case CLASS, ABSTRACT_CLASS, ENUM, RECORD, EXCEPTION, UNKNOWN -> true;
+            case CLASS, ABSTRACT_CLASS, ENUM, RECORD, EXCEPTION, MODULE, UNKNOWN -> true;
         };
     }
 }

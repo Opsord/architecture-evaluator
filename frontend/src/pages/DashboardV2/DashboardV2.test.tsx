@@ -115,7 +115,6 @@ describe('DashboardV2 & 3D scene integration', () => {
     expect(screen.getByTestId('r3f-canvas')).toBeInTheDocument()
 
     // Switch layout modes via LayoutModeSwitcher
-    await user.click(screen.getByRole('button', { name: /Flow/i }))
     await user.click(screen.getByRole('button', { name: /Hexagonal/i }))
     await user.click(screen.getByRole('button', { name: /Code City/i }))
     await user.click(screen.getByRole('button', { name: 'Layers' }))

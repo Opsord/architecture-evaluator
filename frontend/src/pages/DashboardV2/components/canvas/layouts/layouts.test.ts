@@ -8,6 +8,7 @@ import {
   computeSceneLayout,
   inferHexagonalRole,
   isHexagonalViolation,
+  isLayerViolation,
   shouldShowDependencyEdge,
   suggestDefaultLayout,
 } from './sceneLayouts'
@@ -43,6 +44,24 @@ describe('layouts shared utilities', () => {
     expect(isHexagonalViolation(ring(2, 'OUTBOUND_PORT'), ring(0, 'DOMAIN'))).toBe(false)
     expect(isHexagonalViolation(ring(2, 'INBOUND_PORT'), ring(0, 'DOMAIN'))).toBe(true)
     expect(isHexagonalViolation(ring(1, 'APPLICATION'), ring(0, 'DOMAIN'))).toBe(true)
+  })
+
+  it('evaluates reverse layer violations across production tiers and ignores neutral layers', () => {
+    const ctrl = { tierIndex: 0 as const, tierLabel: 'Controllers' }
+    const svc = { tierIndex: 1 as const, tierLabel: 'Services' }
+    const repo = { tierIndex: 2 as const, tierLabel: 'Repositories' }
+    const ent = { tierIndex: 3 as const, tierLabel: 'Entities & Documents' }
+    const other = { tierIndex: null, tierLabel: 'Other Classes' }
+
+    expect(isLayerViolation(undefined, svc)).toBe(false)
+    expect(isLayerViolation(svc, ctrl)).toBe(false) // Controller -> Service (allowed)
+    expect(isLayerViolation(repo, svc)).toBe(false) // Service -> Repository (allowed)
+    expect(isLayerViolation(ent, repo)).toBe(false) // Repository -> Entity (allowed)
+    expect(isLayerViolation(ctrl, svc)).toBe(true) // Service -> Controller (reverse!)
+    expect(isLayerViolation(svc, repo)).toBe(true) // Repository -> Service (reverse!)
+    expect(isLayerViolation(ctrl, ent)).toBe(true) // Entity -> Controller (reverse!)
+    expect(isLayerViolation(other, repo)).toBe(false) // Neutral
+    expect(isLayerViolation(ctrl, other)).toBe(false) // Neutral
   })
 
   it('infers hexagonal roles from explicit signals, annotations, packages and names', () => {
@@ -182,9 +201,9 @@ describe('layouts shared utilities', () => {
 })
 
 describe('scene layout engines & default layout suggestion', () => {
-  it('computes all 4 registered layouts cleanly', () => {
+  it('computes all 3 registered layouts cleanly', () => {
     const project = makeProjectDTO()
-    expect(LAYOUT_REGISTRY).toHaveLength(4)
+    expect(LAYOUT_REGISTRY).toHaveLength(3)
 
     for (const def of LAYOUT_REGISTRY) {
       const result = computeSceneLayout(project, def.id, {
@@ -195,7 +214,7 @@ describe('scene layout engines & default layout suggestion', () => {
       expect(result.bounds.width).toBeGreaterThan(0)
     }
 
-    // Exercise codeCity & concentric
+    // Exercise codeCity with module filter & roads
     const cityFiltered = computeSceneLayout(project, 'codeCity', {
       moduleFilter: 'service',
     })
@@ -203,15 +222,17 @@ describe('scene layout engines & default layout suggestion', () => {
     expect(cityFiltered.platforms.length).toBeGreaterThanOrEqual(0)
 
     const concentricNoTests = computeSceneLayout(project, 'concentric')
-    expect(concentricNoTests.rings.length).toBeGreaterThan(0)
+    expect(concentricNoTests.rings.length).toBe(4)
+    expect(concentricNoTests.rings[0].topY).toBeGreaterThan(concentricNoTests.rings[3].topY)
 
-    // Multi-module hexagonal project (exercises overview radial sectors + single-module filter + sub-row chunking)
+    // Multi-module project (exercises layers module sub-platforms, hexagonal sectors, codeCity roads)
     const manyUnits = Array.from({ length: 20 }, (_, i) =>
       makeUnit({
         name: `Worker${i}`,
         packageName: i < 10 ? 'com.acme.orders.domain' : 'com.acme.billing.application',
         layerAnnotation: i % 2 === 0 ? LayerAnnotation.SERVICE : LayerAnnotation.OTHER,
         linesOfCode: 50 + i * 15,
+        classDependencies: i === 0 ? ['com.acme.billing.application.Worker10'] : [],
       }),
     )
     const multiMod = makeProjectDTO({
@@ -231,8 +252,17 @@ describe('scene layout engines & default layout suggestion', () => {
       ],
     })
     const overview = computeSceneLayout(multiMod, 'concentric', { moduleFilter: null })
-    expect(overview.rings.length).toBeGreaterThan(0)
+    expect(overview.rings.length).toBe(4)
     expect(overview.availableModules?.length).toBeGreaterThanOrEqual(2)
+
+    const multiLayers = computeSceneLayout(multiMod, 'layers')
+    expect(multiLayers.floors.length).toBeGreaterThanOrEqual(2)
+    expect(multiLayers.platforms.length).toBeGreaterThan(0) // module sub-platforms
+    expect(multiLayers.availableModules?.length).toBeGreaterThanOrEqual(2)
+
+    const multiCity = computeSceneLayout(multiMod, 'codeCity')
+    expect(multiCity.districtRoads.length).toBeGreaterThanOrEqual(1)
+    expect(multiCity.districtRoads[0].points.length).toBeGreaterThanOrEqual(2)
 
     // Single-module flat hexagonal project (hits single-module concentric branch)
     const flatHex = makeProjectDTO({
@@ -256,7 +286,7 @@ describe('scene layout engines & default layout suggestion', () => {
     expect(wrappedLayers.cubes.length).toBeGreaterThanOrEqual(20)
   })
 
-  it('suggests appropriate default layout for empty, hexagonal, layered, codeCity and flow projects', () => {
+  it('suggests appropriate default layout for empty, hexagonal, layered and codeCity projects', () => {
     expect(
       suggestDefaultLayout(
         makeProjectDTO({
@@ -324,7 +354,7 @@ describe('scene layout engines & default layout suggestion', () => {
       ),
     ).toBe('codeCity')
 
-    // Non-Spring project with < 3 top districts -> flow
+    // Non-Spring project with < 3 top districts -> codeCity fallback
     expect(
       suggestDefaultLayout(
         makeProjectDTO({
@@ -340,6 +370,6 @@ describe('scene layout engines & default layout suggestion', () => {
           testClasses: [],
         }),
       ),
-    ).toBe('flow')
+    ).toBe('codeCity')
   })
 })

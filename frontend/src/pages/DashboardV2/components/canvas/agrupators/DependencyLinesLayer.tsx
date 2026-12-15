@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { BufferGeometry, Color, Float32BufferAttribute } from "three";
 import DependencyLine from "../elements/DependencyLine.tsx";
-import { isHexagonalViolation } from "../layouts/index.ts";
-import type { CubeRingInfo, DependencyEdge } from "../layouts/types.ts";
+import SkybridgeLayer from "./SkybridgeLayer.tsx";
+import { isHexagonalViolation, isLayerViolation } from "../layouts/index.ts";
+import type { CubeLayerInfo, CubeRingInfo, DependencyEdge } from "../layouts/types.ts";
 
 export type LineVisibilityMode = "auto" | "all" | "violations" | "focus";
 
@@ -10,8 +11,10 @@ interface DependencyLinesLayerProps {
     allEdges: DependencyEdge[];
     selectedCube: string | null;
     ringByCubeId?: Record<string, CubeRingInfo>;
+    layerByCubeId?: Record<string, CubeLayerInfo>;
     lineVisibility?: LineVisibilityMode;
-    arcDirection?: "front" | "up";
+    arcDirection?: "front" | "up" | "layered";
+    useSkybridges?: boolean;
 }
 
 interface RenderDependencyEdge extends DependencyEdge {
@@ -27,7 +30,7 @@ const noopRaycast = () => {};
 const BATCH_DEFAULT_COLOR = new Color("#17474a");
 const BATCH_VIOLATION_COLOR = new Color("#e53935");
 
-const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection: "front" | "up" }> =
+const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection: "front" | "up" | "layered" }> =
     React.memo(({ lines, arcDirection }) => {
         const geometry = useMemo(() => {
             const geom = new BufferGeometry();
@@ -40,9 +43,9 @@ const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection:
                 const mx = (fx + tx) / 2;
                 const my =
                     arcDirection === "up"
-                        ? Math.max(fy, ty) + 6
-                        : (fy + ty) / 2 - 1.5;
-                const mz = arcDirection === "up" ? (fz + tz) / 2 : (fz + tz) / 2 + 1.5;
+                        ? Math.max(fy, ty) + 5
+                        : (fy + ty) / 2;
+                const mz = arcDirection === "front" ? (fz + tz) / 2 + 1.5 : (fz + tz) / 2;
 
                 const col = line.isViolation ? BATCH_VIOLATION_COLOR : BATCH_DEFAULT_COLOR;
                 positions.push(fx, fy, fz, mx, my, mz, mx, my, mz, tx, ty, tz);
@@ -76,8 +79,10 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
     allEdges,
     selectedCube,
     ringByCubeId,
+    layerByCubeId,
     lineVisibility = "auto",
-    arcDirection = "front",
+    arcDirection = "up",
+    useSkybridges = false,
 }) => {
     const [hoveredLine, setHoveredLine] = useState<string | null>(null);
 
@@ -86,38 +91,56 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
     }, [selectedCube, lineVisibility, allEdges]);
 
     const edgeKeySet = useMemo(() => new Set(allEdges.map((edge) => edge.key)), [allEdges]);
+    const supportsViolations = Boolean(ringByCubeId || layerByCubeId);
 
     const lines = useMemo<RenderDependencyEdge[]>(() => {
         const annotate = (
             edge: DependencyEdge,
             direction: "incoming" | "outgoing" | "other",
         ): RenderDependencyEdge => {
-            const sourceRing = ringByCubeId?.[edge.source];
-            const targetRing = ringByCubeId?.[edge.target];
-            const isViolation = isHexagonalViolation(sourceRing, targetRing);
-            const directionPrefix =
-                direction === "outgoing"
-                    ? "Outgoing violation"
-                    : direction === "incoming"
-                        ? "Incoming violation"
-                        : "Violation";
-            const violationMessage =
-                isViolation && sourceRing && targetRing
-                    ? `${directionPrefix}: "${edge.targetLabel}" (${targetRing.ringLabel}) depends on "${edge.sourceLabel}" (${sourceRing.ringLabel})`
-                    : undefined;
+            let isViolation = false;
+            let violationMessage: string | undefined;
+
+            if (ringByCubeId) {
+                const sourceRing = ringByCubeId[edge.source];
+                const targetRing = ringByCubeId[edge.target];
+                isViolation = isHexagonalViolation(sourceRing, targetRing);
+                if (isViolation && sourceRing && targetRing) {
+                    const prefix =
+                        direction === "outgoing"
+                            ? "Outgoing violation"
+                            : direction === "incoming"
+                                ? "Incoming violation"
+                                : "Violation";
+                    violationMessage = `${prefix}: "${edge.targetLabel}" (${targetRing.ringLabel}) depends on "${edge.sourceLabel}" (${sourceRing.ringLabel})`;
+                }
+            } else if (layerByCubeId) {
+                const sourceLayer = layerByCubeId[edge.source];
+                const targetLayer = layerByCubeId[edge.target];
+                isViolation = isLayerViolation(sourceLayer, targetLayer);
+                if (isViolation && sourceLayer && targetLayer) {
+                    violationMessage = `Reverse layer violation: "${edge.targetLabel}" (${targetLayer.tierLabel}) depends on "${edge.sourceLabel}" (${sourceLayer.tierLabel})`;
+                }
+            }
+
             const bidirectional = edgeKeySet.has(`${edge.target}->${edge.source}`);
             return { ...edge, direction, isViolation, violationMessage, bidirectional };
         };
 
         if (!selectedCube) {
+            // In Code City, district roads handle unselected macro relationships
+            if (useSkybridges) {
+                return [];
+            }
+
             const normalizedVisibility: LineVisibilityMode =
-                lineVisibility === "violations" && !ringByCubeId ? "auto" : lineVisibility;
+                lineVisibility === "violations" && !supportsViolations ? "auto" : lineVisibility;
 
             const effectiveMode: Exclude<LineVisibilityMode, "auto"> =
                 normalizedVisibility !== "auto"
                     ? normalizedVisibility
                     : allEdges.length > DENSE_EDGE_THRESHOLD
-                        ? ringByCubeId
+                        ? supportsViolations
                             ? "violations"
                             : "focus"
                         : "all";
@@ -141,17 +164,20 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
                 result.push(annotate(edge, "incoming"));
             }
         }
-        if (lineVisibility === "violations" && ringByCubeId) {
+        if (lineVisibility === "violations" && supportsViolations) {
             return result.filter((edge) => edge.isViolation);
         }
         return result;
-    }, [allEdges, edgeKeySet, lineVisibility, ringByCubeId, selectedCube]);
+    }, [allEdges, edgeKeySet, layerByCubeId, lineVisibility, ringByCubeId, selectedCube, supportsViolations, useSkybridges]);
 
     if (lines.length === 0) {
         return null;
     }
 
-    // Batch massive unselected edge sets into a single non-raycasted draw call to keep 60fps
+    if (useSkybridges && selectedCube) {
+        return <SkybridgeLayer edges={lines} />;
+    }
+
     if (!selectedCube && lines.length > BATCH_EDGE_THRESHOLD) {
         return <BatchedDenseLines lines={lines} arcDirection={arcDirection} />;
     }

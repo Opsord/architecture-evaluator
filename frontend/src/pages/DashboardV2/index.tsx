@@ -28,6 +28,9 @@ const EMPTY_SCENE_META: SceneMetadata = {
 const DashboardV2: React.FC = () => {
     const {
         projectData,
+        rootProjectData,
+        subProjects,
+        selectedSubProjectIndex,
         activeProjectId,
         savedProjects,
         selectSavedProject,
@@ -46,6 +49,7 @@ const DashboardV2: React.FC = () => {
     );
     const [lineVisibility, setLineVisibility] = useState<LineVisibilityMode>("auto");
     const [selectedModule, setSelectedModule] = useState<string | null>(null);
+    const [hoveredHudLayerKey, setHoveredHudLayerKey] = useState<string | null>(null);
     const [cameraResetNonce, setCameraResetNonce] = useState(0);
     const [sceneMeta, setSceneMeta] = useState<SceneMetadata>(EMPTY_SCENE_META);
 
@@ -111,8 +115,8 @@ const DashboardV2: React.FC = () => {
         setLayoutMode(mode);
         setSelectedCube(null);
         setSelectedUnit(null);
-        if (mode !== "concentric") {
-            setSelectedModule(null);
+        setHoveredHudLayerKey(null);
+        if (mode === "codeCity") {
             setLineVisibility((prev) => (prev === "violations" ? "auto" : prev));
         }
     }, []);
@@ -204,7 +208,7 @@ const DashboardV2: React.FC = () => {
     }
 
     const totalClasses = countProjectClasses(projectData);
-    const effectiveModule = layoutMode === "concentric" ? selectedModule : null;
+    const effectiveModule = selectedModule;
 
     return (
         <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden">
@@ -217,6 +221,7 @@ const DashboardV2: React.FC = () => {
                 layoutMode={layoutMode}
                 lineVisibility={lineVisibility}
                 selectedModule={effectiveModule}
+                hoveredHudLayerKey={hoveredHudLayerKey}
                 cameraResetNonce={cameraResetNonce}
                 onSceneMetaChange={setSceneMeta}
             />
@@ -226,11 +231,22 @@ const DashboardV2: React.FC = () => {
                 {/* Top-Left: Project Switcher + Collapsible Layers */}
                 <div className="absolute top-3 left-3 flex flex-col items-start gap-2 z-20">
                     <ProjectSwitcherPill
-                        projectName={projectData.projectName || "Untitled Project"}
+                        projectName={
+                            (subProjects?.length ?? 0) > 1 && rootProjectData
+                                ? `${rootProjectData.projectName} / ${
+                                      projectData.rootPath && projectData.rootPath !== "."
+                                          ? projectData.rootPath
+                                          : projectData.projectName
+                                  }`
+                                : projectData.projectName || "Untitled Project"
+                        }
                         classCount={totalClasses}
+                        language={projectData.language}
+                        gitMetadata={projectData.gitMetadata ?? rootProjectData?.gitMetadata}
                         activeProjectId={activeProjectId}
+                        selectedSubProjectIndex={selectedSubProjectIndex}
                         savedProjects={savedProjects}
-                        onSelectProject={(id) => void selectSavedProject(id)}
+                        onSelectProject={(id, subIdx) => void selectSavedProject(id, subIdx)}
                         onRemoveProject={(id) => void removeSavedProject(id)}
                         onAnalyzeNew={() => setCurrentPage("load")}
                         onOpenInstructions={() => setCurrentPage("instructions")}
@@ -239,6 +255,8 @@ const DashboardV2: React.FC = () => {
                         items={sceneMeta.layerLabelItems}
                         violationCount={sceneMeta.outwardViolationCount}
                         violationScopeLabel={effectiveModule ? `${effectiveModule} only` : null}
+                        hoveredItemKey={hoveredHudLayerKey}
+                        onItemHover={setHoveredHudLayerKey}
                     />
                 </div>
 

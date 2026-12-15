@@ -148,6 +148,7 @@ impl BackendManager {
 
     fn launch_with_retries(&self, app: &AppHandle) -> Result<(String, String), String> {
         let (java_bin, jar_path) = resolve_backend_binaries(app)?;
+        let node_extractor = resolve_node_extractor(app);
         let log_path = prepare_log_file(app)?;
         let tmp_dir = prepare_tmp_dir(app)?;
 
@@ -160,7 +161,15 @@ impl BackendManager {
 
         for attempt in 1..=MAX_START_ATTEMPTS {
             let port = find_free_port().map_err(|e| format!("Could not allocate a free local port: {e}"))?;
-            let managed = spawn_jvm(&java_bin, &jar_path, &tmp_dir, &log_path, port, &token)?;
+            let managed = spawn_jvm(
+                &java_bin,
+                &jar_path,
+                node_extractor.as_deref(),
+                &tmp_dir,
+                &log_path,
+                port,
+                &token,
+            )?;
 
             {
                 let mut guard = self
@@ -287,6 +296,32 @@ fn resolve_backend_jar(app: &AppHandle) -> Result<PathBuf, String> {
     Err(String::from(
         "Bundled backend JAR not found. Run the prepare-backend script before building.",
     ))
+}
+
+fn resolve_node_extractor(app: &AppHandle) -> Option<PathBuf> {
+    let rel = if cfg!(windows) {
+        "analyzers/ts-extractor.exe"
+    } else {
+        "analyzers/ts-extractor"
+    };
+
+    if let Ok(res_path) = app.path().resolve(rel, BaseDirectory::Resource) {
+        if res_path.is_file() {
+            return Some(res_path);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    {
+        let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join(rel);
+        if dev_path.is_file() {
+            return Some(dev_path);
+        }
+    }
+
+    None
 }
 
 #[cfg(target_os = "linux")]
@@ -422,6 +457,7 @@ fn prepare_tmp_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn spawn_jvm(
     java_bin: &Path,
     jar_path: &Path,
+    node_extractor: Option<&Path>,
     tmp_dir: &Path,
     log_path: &Path,
     port: u16,
@@ -447,8 +483,17 @@ fn spawn_jvm(
         .arg(format!("-Djava.io.tmpdir={}", tmp_dir.display()))
         .arg("-Dspring.profiles.active=desktop")
         .arg("-Dserver.address=127.0.0.1")
-        .arg(format!("-Dserver.port={port}"))
-        .arg("-jar")
+        .arg(format!("-Dserver.port={port}"));
+
+    if let Some(extractor) = node_extractor {
+        let normalized_extractor = normalize_path_for_jvm(extractor);
+        cmd.arg(format!(
+            "-Darchev.node-extractor.executable={}",
+            normalized_extractor.display()
+        ));
+    }
+
+    cmd.arg("-jar")
         .arg(&jar_path)
         .env("ARCHEV_DESKTOP_TOKEN", token)
         .stdin(Stdio::null())

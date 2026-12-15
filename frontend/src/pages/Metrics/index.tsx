@@ -4,6 +4,8 @@ import {
     FiArrowUp,
     FiArrowUpRight,
     FiBox,
+    FiGitBranch,
+    FiGitCommit,
     FiSearch,
 } from "react-icons/fi";
 import { useProjectContext } from "../../context/ProjectContext";
@@ -57,6 +59,9 @@ function ccDotColor(cc: number): string {
 const Metrics: React.FC = () => {
     const {
         projectData,
+        rootProjectData,
+        subProjects,
+        selectedSubProjectIndex,
         activeProjectId,
         savedProjects,
         selectSavedProject,
@@ -237,16 +242,47 @@ const Metrics: React.FC = () => {
                             Metrics
                         </h1>
                         <ProjectSwitcherPill
-                            projectName={projectData.projectName || "Untitled Project"}
+                            projectName={
+                                (subProjects?.length ?? 0) > 1 && rootProjectData
+                                    ? `${rootProjectData.projectName} / ${
+                                          projectData.rootPath && projectData.rootPath !== "."
+                                              ? projectData.rootPath
+                                              : projectData.projectName
+                                      }`
+                                    : projectData.projectName || "Untitled Project"
+                            }
                             classCount={totalClasses}
+                            language={projectData.language}
+                            gitMetadata={projectData.gitMetadata ?? rootProjectData?.gitMetadata}
                             activeProjectId={activeProjectId}
+                            selectedSubProjectIndex={selectedSubProjectIndex}
                             savedProjects={savedProjects}
-                            onSelectProject={(id) => void selectSavedProject(id)}
+                            onSelectProject={(id, subIdx) => void selectSavedProject(id, subIdx)}
                             onRemoveProject={(id) => void removeSavedProject(id)}
                             onAnalyzeNew={() => setCurrentPage("load")}
                             onOpenInstructions={() => setCurrentPage("instructions")}
                         />
                     </div>
+                    {(projectData.gitMetadata ?? rootProjectData?.gitMetadata) && (() => {
+                        const git = projectData.gitMetadata ?? rootProjectData?.gitMetadata;
+                        if (!git?.branch && !git?.commitHash) return null;
+                        return (
+                            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-swamp-600">
+                                {git.branch && (
+                                    <span className="inline-flex items-center gap-1">
+                                        <FiGitBranch className="w-3 h-3 text-primary-dark" aria-hidden={true} />
+                                        {git.branch}
+                                    </span>
+                                )}
+                                {git.commitHash && (
+                                    <span className="inline-flex items-center gap-1">
+                                        <FiGitCommit className="w-3 h-3" aria-hidden={true} />
+                                        {git.commitHash}
+                                    </span>
+                                )}
+                            </div>
+                        );
+                    })()}
                 </div>
 
                 <button

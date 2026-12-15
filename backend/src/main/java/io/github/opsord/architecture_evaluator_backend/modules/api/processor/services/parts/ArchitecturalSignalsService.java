@@ -32,16 +32,19 @@ public class ArchitecturalSignalsService {
             "Service", "Repository", "Component", "Configuration", "Bean",
             "SpringBootApplication", "Entity", "Document", "Table", "Embeddable",
             "MappedSuperclass", "FeignClient", "KafkaListener", "RabbitListener",
-            "JmsListener", "Scheduled", "EnableWebSecurity", "WebFilter"
+            "JmsListener", "Scheduled", "EnableWebSecurity", "WebFilter",
+            "Injectable", "Module", "Resolver", "WebSocketGateway", "Schema"
     );
 
     private static final Set<String> DRIVING_ANNOTATIONS = Set.of(
             "Controller", "RestController", "ControllerAdvice", "RestControllerAdvice",
-            "KafkaListener", "RabbitListener", "JmsListener", "Scheduled", "WebFilter"
+            "KafkaListener", "RabbitListener", "JmsListener", "Scheduled", "WebFilter",
+            "Resolver", "WebSocketGateway"
     );
 
     private static final Set<String> DRIVEN_ANNOTATIONS = Set.of(
-            "Repository", "Entity", "Document", "Configuration", "FeignClient", "EnableWebSecurity"
+            "Repository", "Entity", "Document", "Configuration", "FeignClient", "EnableWebSecurity",
+            "Schema"
     );
 
     private static final Set<String> INFRASTRUCTURE_IMPORT_PREFIXES = Set.of(
@@ -53,7 +56,17 @@ public class ArchitecturalSignalsService {
             "javax.servlet.",
             "jakarta.ws.rs.",
             "org.apache.kafka.",
-            "org.mongodb."
+            "org.mongodb.",
+            "@nestjs/",
+            "express",
+            "fastify",
+            "typeorm",
+            "prisma",
+            "@prisma/client",
+            "mongoose",
+            "sequelize",
+            "ioredis",
+            "kafkajs"
     );
 
     private static final Set<String> PORT_PACKAGE_SEGMENTS = Set.of(
@@ -449,6 +462,10 @@ public class ArchitecturalSignalsService {
         if (springImports != null && !springImports.isEmpty()) {
             return false;
         }
+        List<String> nodeFrameworkImports = classifiedDependencies.get(ImportCategory.NODE_FRAMEWORK);
+        if (nodeFrameworkImports != null && !nodeFrameworkImports.isEmpty()) {
+            return false;
+        }
         for (List<String> imports : classifiedDependencies.values()) {
             if (imports == null) {
                 continue;
@@ -458,7 +475,10 @@ public class ArchitecturalSignalsService {
                     continue;
                 }
                 for (String prefix : INFRASTRUCTURE_IMPORT_PREFIXES) {
-                    if (imp.startsWith(prefix)) {
+                    boolean matches = (prefix.endsWith(".") || prefix.endsWith("/"))
+                            ? imp.startsWith(prefix)
+                            : (imp.equals(prefix) || imp.startsWith(prefix + "/"));
+                    if (matches) {
                         return false;
                     }
                 }
@@ -560,7 +580,7 @@ public class ArchitecturalSignalsService {
         if (pkg == null || pkg.isBlank() || "default".equals(pkg)) {
             return Collections.emptySet();
         }
-        return Arrays.stream(pkg.toLowerCase(Locale.ROOT).split("\\."))
+        return Arrays.stream(pkg.toLowerCase(Locale.ROOT).split("[./\\\\]+"))
                 .filter(s -> !s.isBlank())
                 .collect(Collectors.toSet());
     }

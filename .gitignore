@@ -24,6 +24,10 @@ desktop/node_modules/
 desktop/src-tauri/target/
 desktop/src-tauri/resources/
 
+# Analyzers (Node / TypeScript)
+analyzers/ts-extractor/node_modules/
+analyzers/ts-extractor/dist/
+
 # Impeccable (local config & runtime artifacts; keep config.json, design.json, surfaces/, live/config.json, critique/ignore.md)
 .impeccable/config.local.json
 .impeccable/questions/

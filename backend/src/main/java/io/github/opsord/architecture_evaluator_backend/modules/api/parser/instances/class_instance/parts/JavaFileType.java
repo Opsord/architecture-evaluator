@@ -8,5 +8,6 @@ public enum JavaFileType {
     ANNOTATION,
     EXCEPTION,
     ABSTRACT_CLASS,
+    MODULE,
     UNKNOWN
 }

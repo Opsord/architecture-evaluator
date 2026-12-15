@@ -314,7 +314,7 @@ const Home: React.FC = () => {
                         </a>
                     </div>
                     <span className="font-mono text-[11px] text-swamp-500">
-                        4 views · Layers · Flow · Code City · Hexagonal
+                        3 views · Layers · Hexagonal · Code City
                     </span>
                 </footer>
             </div>

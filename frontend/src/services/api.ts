@@ -36,6 +36,15 @@ export const analyzeGitHubRepo = (
         signal,
     })
 
+export const analyzeLocalProject = (
+    projectPath: string,
+    signal?: AbortSignal,
+): Promise<{ data: ProjectAnalysisDTO }> =>
+    api.post('/analyze', null, {
+        params: { projectPath },
+        signal,
+    })
+
 export function isRequestCanceled(error: unknown): boolean {
     return (
         axios.isCancel(error) ||

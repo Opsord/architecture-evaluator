@@ -6,28 +6,102 @@ import { JavaFileType } from "../../../../../types/class/JavaFileType.ts";
 import type { CompUnitVisual } from "../CompUnitsScene.tsx";
 import type {
     ConcentricRingSpec,
+    CubeLayerInfo,
     CubeRingInfo,
     DependencyEdge,
     DistrictPlatformSpec,
-    LayoutBox,
-    RowGroup,
+    LayerFloorSpec,
+    ModuleOption,
     SceneBounds,
-    SceneLayoutResult,
 } from "./types.ts";
 
 export const GAP = 2;
-export const SUB_ROW_GAP = 1.6;
-export const MAX_CUBES_PER_ROW = 16;
 export const MIN_SIZE = 1;
 export const MAX_SIZE = 3;
 export const DEFORMATION_FACTOR = 0.4;
 export const MIN_LOC = 1;
 export const MAX_LOC = 500;
-export const MIN_BOX_WIDTH = 10;
-export const BOX_DEPTH = 2;
-export const BOX_MARGIN = 1;
-export const BOX_VERTICAL_MARGIN = 1;
-export const VERTICAL_GAP = 2;
+
+export const TOP_MODULE_SWATCHES = [
+    "#bae6fd", // sky-200
+    "#99f6e4", // teal-200
+    "#c7d2fe", // indigo-200
+    "#fde68a", // amber-200
+    "#fbcfe8", // pink-200
+    "#ddd6fe", // violet-200
+    "#a7f3d0", // emerald-200
+    "#cbd5e1", // slate-300
+] as const;
+
+export interface PackedRect {
+    id: string;
+    width: number;
+    depth: number;
+    x: number;
+    z: number;
+}
+
+export function buildModuleColorMap(moduleKeys: string[]): Map<string, string> {
+    const sorted = [...new Set(moduleKeys)].sort((a, b) => a.localeCompare(b));
+    const map = new Map<string, string>();
+    sorted.forEach((key, idx) => {
+        map.set(key, TOP_MODULE_SWATCHES[idx % TOP_MODULE_SWATCHES.length]);
+    });
+    return map;
+}
+
+/**
+ * Shelf-packs a list of rectangles into a compact near-square bounding box with zero overlaps.
+ */
+export function packRectangles(
+    items: { id: string; width: number; depth: number }[],
+    gap: number,
+): { rects: PackedRect[]; width: number; depth: number } {
+    if (items.length === 0) {
+        return { rects: [], width: 0, depth: 0 };
+    }
+
+    const sorted = [...items].sort((a, b) => b.depth - a.depth || b.width - a.width);
+    const totalArea = sorted.reduce(
+        (sum, item) => sum + (item.width + gap) * (item.depth + gap),
+        0,
+    );
+    const maxItemWidth = Math.max(...sorted.map((item) => item.width));
+    const targetRowWidth = Math.max(maxItemWidth, Math.sqrt(totalArea) * 1.15);
+
+    const rects: PackedRect[] = [];
+    let cursorX = 0;
+    let cursorZ = 0;
+    let rowDepth = 0;
+    let maxRowWidth = 0;
+
+    for (const item of sorted) {
+        if (cursorX > 0 && cursorX + item.width > targetRowWidth) {
+            maxRowWidth = Math.max(maxRowWidth, cursorX - gap);
+            cursorX = 0;
+            cursorZ += rowDepth + gap;
+            rowDepth = 0;
+        }
+        rects.push({
+            id: item.id,
+            width: item.width,
+            depth: item.depth,
+            x: cursorX,
+            z: cursorZ,
+        });
+        cursorX += item.width + gap;
+        rowDepth = Math.max(rowDepth, item.depth);
+    }
+
+    maxRowWidth = Math.max(maxRowWidth, cursorX - gap);
+    const totalDepth = cursorZ + rowDepth;
+
+    return {
+        rects,
+        width: Math.max(0, maxRowWidth),
+        depth: Math.max(0, totalDepth),
+    };
+}
 
 export function isHexagonalViolation(
     sourceRing: CubeRingInfo | undefined,
@@ -41,8 +115,7 @@ export function isHexagonalViolation(
     if (targetRing.ringIndex === 3) {
         return false;
     }
-    // Ring 2 (Ports): part of the Application boundary; may depend on Domain (0),
-    // Application types (1, e.g. Command/Query/Response DTOs), or other Ports (2), NOT Adapters (3).
+    // Ring 2 (Ports): may depend on Domain (0), Application (1), or Ports (2), NOT Adapters (3).
     if (targetRing.ringIndex === 2) {
         return sourceRing.ringIndex === 3;
     }
@@ -58,6 +131,25 @@ export function isHexagonalViolation(
         return false;
     }
     return true;
+}
+
+/**
+ * Dependency rule: target depends on source.
+ * In layered architecture (0: Controllers, 1: Services, 2: Repositories, 3: Entities & Documents),
+ * a reverse dependency occurs when a lower tier (larger index) depends on a higher tier (smaller index).
+ * Other Classes and Test Classes have tierIndex === null and are neutral.
+ */
+export function isLayerViolation(
+    sourceLayer: CubeLayerInfo | undefined,
+    targetLayer: CubeLayerInfo | undefined,
+): boolean {
+    if (!sourceLayer || !targetLayer) {
+        return false;
+    }
+    if (sourceLayer.tierIndex === null || targetLayer.tierIndex === null) {
+        return false;
+    }
+    return targetLayer.tierIndex > sourceLayer.tierIndex;
 }
 
 export function shouldShowDependencyEdge(
@@ -270,7 +362,6 @@ export function findEffectiveModulePrefix(units: ProcessedClassInstance[]): Modu
     const basePrefix = findCommonPackagePrefix(uniquePkgs);
     const effectivePrefix = [...basePrefix];
 
-    // Descend through majority wrapper chains (up to 8 levels to handle deep groupId + wrapper combos)
     for (let step = 0; step < 8; step++) {
         const counts = new Map<string, number>();
 
@@ -300,12 +391,10 @@ export function findEffectiveModulePrefix(units: ProcessedClassInstance[]): Modu
         if (!dominantSeg || dominantCount / totalGlobal < 0.8) {
             break;
         }
-        // Do not descend into an architectural layer package (e.g. mono-module project with 85% classes in `model`)
         if (LAYER_PACKAGE_NAMES.has(dominantSeg.toLowerCase())) {
             break;
         }
 
-        // Only descend if there are deeper segments underneath dominantSeg
         const nextPrefix = [...effectivePrefix, dominantSeg];
         let deeperCount = 0;
         for (const parts of splitPackages) {
@@ -344,7 +433,6 @@ function startsWithPrefix(parts: string[], prefix: string[]): boolean {
 
 /**
  * Extracts relative module path segments for a unit given the resolved effective prefix.
- * Disambiguates external sibling packages if they collide with a module name inside the wrapper.
  */
 export function extractRelativeModuleSegments(
     unit: ProcessedClassInstance,
@@ -373,6 +461,54 @@ export function extractRelativeModuleSegments(
         return [`${parts[0]} (external)`, ...parts.slice(1)];
     }
     return parts.length > 0 ? parts : ["(root)"];
+}
+
+export function extractTopModuleKey(
+    unit: ProcessedClassInstance,
+    prefixInfo: ModulePrefixInfo,
+): string {
+    const rel = extractRelativeModuleSegments(unit, prefixInfo);
+    return rel[0] || "(root)";
+}
+
+export interface ModuleScopeResult {
+    prefixInfo: ModulePrefixInfo;
+    availableModules: ModuleOption[];
+    activeModuleFilter: string | null;
+    scopedUnits: ProcessedClassInstance[];
+}
+
+export function resolveModuleScope(
+    allUnits: ProcessedClassInstance[],
+    testUnitSet: Set<ProcessedClassInstance>,
+    moduleFilter?: string | null,
+): ModuleScopeResult {
+    const allNonTestUnits = allUnits.filter((u) => !isTestUnit(u, testUnitSet));
+    const prefixInfo = findEffectiveModulePrefix(allNonTestUnits);
+
+    const moduleCounts = new Map<string, number>();
+    for (const unit of allNonTestUnits) {
+        const mod = extractTopModuleKey(unit, prefixInfo);
+        moduleCounts.set(mod, (moduleCounts.get(mod) ?? 0) + 1);
+    }
+
+    const availableModules: ModuleOption[] = Array.from(moduleCounts.entries())
+        .map(([key, count]) => ({ key, label: key, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+    const activeModuleFilter =
+        moduleFilter && moduleCounts.has(moduleFilter) ? moduleFilter : null;
+
+    const scopedUnits = activeModuleFilter
+        ? allUnits.filter((u) => extractTopModuleKey(u, prefixInfo) === activeModuleFilter)
+        : allUnits;
+
+    return {
+        prefixInfo,
+        availableModules: availableModules.length >= 2 ? availableModules : [],
+        activeModuleFilter,
+        scopedUnits,
+    };
 }
 
 export function inferHexagonalRole(
@@ -484,11 +620,11 @@ export function sanitizeSizeTuple(size: [number, number, number]): [number, numb
 export function computeSceneBounds(
     cubes: CompUnitVisual[],
     rings: ConcentricRingSpec[],
-    boxes: LayoutBox[],
+    floors: LayerFloorSpec[],
     platforms: DistrictPlatformSpec[] = [],
 ): SceneBounds {
-    if (cubes.length === 0 && rings.length === 0 && boxes.length === 0 && platforms.length === 0) {
-        return { centerX: 0, centerY: 0, centerZ: 0, width: 20, height: 15, depth: 15, maxZ: 0 };
+    if (cubes.length === 0 && rings.length === 0 && floors.length === 0 && platforms.length === 0) {
+        return { centerX: 0, centerY: 0, centerZ: 0, width: 20, height: 15, depth: 15, minY: 0, maxZ: 0 };
     }
 
     let minX = Infinity;
@@ -513,22 +649,22 @@ export function computeSceneBounds(
     for (const ring of rings) {
         minX = Math.min(minX, -ring.outerRadius);
         maxX = Math.max(maxX, ring.outerRadius);
-        minY = Math.min(minY, -ring.outerRadius);
-        maxY = Math.max(maxY, ring.outerRadius);
-        minZ = Math.min(minZ, ring.z);
-        maxZ = Math.max(maxZ, ring.z);
+        minY = Math.min(minY, ring.baseY);
+        maxY = Math.max(maxY, ring.topY);
+        minZ = Math.min(minZ, -ring.outerRadius);
+        maxZ = Math.max(maxZ, ring.outerRadius);
     }
 
-    for (const box of boxes) {
-        const halfX = box.boxSize[0] / 2;
-        const halfY = box.boxSize[1] / 2;
-        const halfZ = box.boxSize[2] / 2;
-        minX = Math.min(minX, box.boxPos[0] - halfX);
-        maxX = Math.max(maxX, box.boxPos[0] + halfX);
-        minY = Math.min(minY, box.boxPos[1] - halfY);
-        maxY = Math.max(maxY, box.boxPos[1] + halfY);
-        minZ = Math.min(minZ, box.boxPos[2] - halfZ);
-        maxZ = Math.max(maxZ, box.boxPos[2] + halfZ);
+    for (const floor of floors) {
+        const halfX = floor.size[0] / 2;
+        const halfY = floor.size[1] / 2;
+        const halfZ = floor.size[2] / 2;
+        minX = Math.min(minX, floor.position[0] - halfX);
+        maxX = Math.max(maxX, floor.position[0] + halfX);
+        minY = Math.min(minY, floor.position[1] - halfY);
+        maxY = Math.max(maxY, floor.position[1] + halfY);
+        minZ = Math.min(minZ, floor.position[2] - halfZ);
+        maxZ = Math.max(maxZ, floor.position[2] + halfZ);
     }
 
     for (const platform of platforms) {
@@ -550,6 +686,7 @@ export function computeSceneBounds(
         width: Math.max(12, maxX - minX + 6),
         height: Math.max(10, maxY - minY + 6),
         depth: Number.isFinite(minZ) && Number.isFinite(maxZ) ? Math.max(10, maxZ - minZ + 6) : 10,
+        minY: Number.isFinite(minY) ? minY : 0,
         maxZ: Number.isFinite(maxZ) ? maxZ : 0,
     };
 }
@@ -566,158 +703,4 @@ export function disambiguateDisplayNames(
             }
         }
     }
-}
-
-function centerRowUnits(units: ProcessedClassInstance[]): ProcessedClassInstance[] {
-    const sorted = [...units].sort(
-        (a, b) => (b.classInstance?.linesOfCode ?? 0) - (a.classInstance?.linesOfCode ?? 0),
-    );
-    const centered: ProcessedClassInstance[] = new Array(sorted.length);
-    const midIdx = Math.floor((sorted.length - 1) / 2);
-    let leftIdx = midIdx - 1;
-    let rightIdx = midIdx + 1;
-    centered[midIdx] = sorted[0];
-    for (let i = 1; i < sorted.length; i++) {
-        if (i % 2 === 1) centered[rightIdx++] = sorted[i];
-        else centered[leftIdx--] = sorted[i];
-    }
-    return centered;
-}
-
-function chunkIntoSubRows(units: ProcessedClassInstance[]): ProcessedClassInstance[][] {
-    if (units.length <= MAX_CUBES_PER_ROW) {
-        return [units];
-    }
-    const perRow = Math.min(
-        MAX_CUBES_PER_ROW,
-        Math.max(8, Math.ceil(Math.sqrt(units.length * 1.8))),
-    );
-    const subRows: ProcessedClassInstance[][] = [];
-    for (let i = 0; i < units.length; i += perRow) {
-        subRows.push(units.slice(i, i + perRow));
-    }
-    return subRows;
-}
-
-export function layoutWrappedGroup(
-    units: ProcessedClassInstance[],
-    groupKey: string,
-    groupLabel: string,
-    startTopY: number,
-    z: number,
-    rowIdx: number,
-    usedIds: Set<string>,
-    rawNameCounts: Map<string, number>,
-    cubes: CompUnitVisual[],
-    classPosMap: Record<string, [number, number, number]>,
-    boxes: LayoutBox[],
-    rows: CompUnitVisual[][],
-): number {
-    const sortedAll = [...units].sort(
-        (a, b) => (b.classInstance?.linesOfCode ?? 0) - (a.classInstance?.linesOfCode ?? 0),
-    );
-    const subRowChunks = chunkIntoSubRows(sortedAll).map(centerRowUnits);
-
-    const subRowMeta = subRowChunks.map((chunk) => {
-        const sizes = chunk.map(getCubeSize);
-        const totalCubesWidth = sizes.reduce((sum, s) => sum + s[0], 0);
-        const totalGapsWidth = Math.max(0, chunk.length - 1) * GAP;
-        const width = totalCubesWidth + totalGapsWidth;
-        const height = Math.max(...sizes.map((s) => s[1]), MIN_SIZE);
-        return { chunk, sizes, width, height };
-    });
-
-    const maxSubRowWidth = Math.max(...subRowMeta.map((m) => m.width), MIN_BOX_WIDTH);
-    const totalContentHeight =
-        subRowMeta.reduce((sum, m) => sum + m.height, 0) +
-        Math.max(0, subRowMeta.length - 1) * SUB_ROW_GAP;
-    const boxHeight = totalContentHeight + BOX_VERTICAL_MARGIN;
-    const boxCenterY = startTopY - boxHeight / 2;
-
-    boxes.push({
-        rowIdx,
-        boxPos: [0, boxCenterY, z],
-        boxSize: sanitizeSizeTuple([maxSubRowWidth + BOX_MARGIN, boxHeight, BOX_DEPTH + BOX_MARGIN]),
-        label: groupLabel,
-    });
-
-    const rowCubes: CompUnitVisual[] = [];
-    let currentY = startTopY - BOX_VERTICAL_MARGIN / 2;
-    let globalIdx = 0;
-
-    for (const meta of subRowMeta) {
-        const rowCenterY = currentY - meta.height / 2;
-        let x = -(meta.width / 2);
-
-        meta.chunk.forEach((unit, idx) => {
-            const size = meta.sizes[idx];
-            const rawDisplayName = getRawDisplayName(unit, groupKey, globalIdx++);
-            const rawId = unit.classInstance?.qualifiedName?.trim() || rawDisplayName;
-            const id = allocateUniqueId(rawId, usedIds);
-            rawNameCounts.set(rawDisplayName, (rawNameCounts.get(rawDisplayName) ?? 0) + 1);
-
-            const cubeInfo: CompUnitVisual = {
-                id,
-                data: unit,
-                displayName: rawDisplayName,
-                position: [x + size[0] / 2, rowCenterY, z],
-                size,
-                rowIdx,
-            };
-            cubes.push(cubeInfo);
-            rowCubes.push(cubeInfo);
-            classPosMap[id] = cubeInfo.position;
-            x += size[0] + GAP;
-        });
-
-        currentY -= meta.height + SUB_ROW_GAP;
-    }
-
-    rows.push(rowCubes);
-    return startTopY - boxHeight - VERTICAL_GAP;
-}
-
-export function layoutRowGroups(groups: RowGroup[]): SceneLayoutResult {
-    const cubes: CompUnitVisual[] = [];
-    const classPosMap: Record<string, [number, number, number]> = {};
-    const boxes: LayoutBox[] = [];
-    const rows: CompUnitVisual[][] = [];
-    const rawNameCounts = new Map<string, number>();
-    const usedIds = new Set<string>();
-
-    let currentTopY = 0;
-    let visibleRow = 0;
-
-    for (const group of groups) {
-        if (group.units.length === 0) continue;
-        currentTopY = layoutWrappedGroup(
-            group.units,
-            group.key,
-            group.label,
-            currentTopY,
-            0,
-            visibleRow,
-            usedIds,
-            rawNameCounts,
-            cubes,
-            classPosMap,
-            boxes,
-            rows,
-        );
-        visibleRow++;
-    }
-
-    disambiguateDisplayNames(cubes, rawNameCounts);
-
-    return {
-        cubes,
-        classPosMap,
-        boxes,
-        rings: [],
-        platforms: [],
-        ringByCubeId: {},
-        rows,
-        bounds: computeSceneBounds(cubes, [], boxes),
-        cameraPreset: "front",
-    };
 }

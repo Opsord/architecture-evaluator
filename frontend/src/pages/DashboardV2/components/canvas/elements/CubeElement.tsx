@@ -221,19 +221,25 @@ const CubeElement: React.FC<CubeProps> = ({
                     key={typeTexture ? "textured" : "solid"}
                     color={color}
                     map={typeTexture}
+                    roughness={0.58}
+                    metalness={0.04}
                     transparent={!!dimmed}
                     opacity={dimmed ? OPACITY_DIMMED : 1}
                     depthWrite={!dimmed}
                 />
             </mesh>
-            {typeTexture && lcom <= 0 && (
+            {lcom <= 0 && (
                 <lineSegments
                     visible={!dimmed}
                     scale={size}
                     geometry={UNIT_EDGES_GEOMETRY}
                     raycast={noopRaycast}
                 >
-                    <lineBasicMaterial color="#0b2e31" />
+                    <lineBasicMaterial
+                        color={isSelected ? "#06deba" : typeTexture ? "#0b2e31" : "#051c1f"}
+                        transparent={true}
+                        opacity={isSelected ? 0.95 : typeTexture ? 0.65 : 0.28}
+                    />
                 </lineSegments>
             )}
             {(hovered || isSelected) && (

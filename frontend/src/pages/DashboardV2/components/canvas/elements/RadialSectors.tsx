@@ -94,21 +94,21 @@ const SectorLabelPlate: React.FC<{ sector: RadialSectorSpec }> = React.memo(({ s
     }
 
     const midAngle = (sector.startAngle + sector.endAngle) / 2;
-    const plateHeight = Math.max(2.2, Math.min(10, sector.outerRadius * 0.085));
+    const plateHeight = Math.max(1.8, Math.min(4.2, sector.outerRadius * 0.08));
     const plateWidth = plateHeight * textureData.aspect;
 
-    // Directional radial offset so horizontal plates on the left/right never invade Ring 3
     const radialOffset =
         Math.abs(Math.cos(midAngle)) * (plateWidth / 2) +
         Math.abs(Math.sin(midAngle)) * (plateHeight / 2) +
-        2.2;
+        2.4;
     const labelRadius = sector.outerRadius + radialOffset;
     const x = Math.cos(midAngle) * labelRadius;
-    const y = Math.sin(midAngle) * labelRadius;
+    const z = Math.sin(midAngle) * labelRadius;
 
     return (
         <mesh
-            position={[x, y, -2.5]}
+            position={[x, 0.08, z]}
+            rotation={[-Math.PI / 2, 0, 0]}
             scale={[plateWidth, plateHeight, 1]}
             geometry={UNIT_PLANE_GEOMETRY}
             raycast={noopRaycast}
@@ -126,11 +126,11 @@ const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors }) => {
             return geometry;
         }
         const positions: number[] = [];
-        const z = -3.1;
+        const y = 0.06;
         for (const sector of sectors) {
-            const r = sector.outerRadius + 1.5;
-            positions.push(0, 0, z);
-            positions.push(Math.cos(sector.startAngle) * r, Math.sin(sector.startAngle) * r, z);
+            const r = sector.outerRadius + 1.8;
+            positions.push(0, y, 0);
+            positions.push(Math.cos(sector.startAngle) * r, y, Math.sin(sector.startAngle) * r);
         }
         geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
         return geometry;
@@ -149,7 +149,7 @@ const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors }) => {
     return (
         <group>
             <lineSegments geometry={dividerGeometry} raycast={noopRaycast} renderOrder={-1}>
-                <lineBasicMaterial color="#64748b" transparent={true} opacity={0.4} />
+                <lineBasicMaterial color="#64748b" transparent={true} opacity={0.42} />
             </lineSegments>
             {sectors.map((sector) => (
                 <SectorLabelPlate key={sector.id} sector={sector} />

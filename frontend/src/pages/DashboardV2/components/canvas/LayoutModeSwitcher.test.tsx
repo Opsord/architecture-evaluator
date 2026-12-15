@@ -32,8 +32,8 @@ describe('LayoutModeSwitcher', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Flow' }))
-    expect(onChange).toHaveBeenCalledWith('flow')
+    await user.click(screen.getByRole('button', { name: 'Code City' }))
+    expect(onChange).toHaveBeenCalledWith('codeCity')
 
     // Open options popover
     const optionsBtn = screen.getByRole('button', { name: /Display options/i })

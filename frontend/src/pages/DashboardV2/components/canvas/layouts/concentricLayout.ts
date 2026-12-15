@@ -5,10 +5,9 @@ import type { CompUnitVisual } from "../CompUnitsScene.tsx";
 import type {
     ConcentricRingSpec,
     CubeRingInfo,
+    DistrictPlatformSpec,
     HexagonalRingIndex,
-    LayoutBox,
     LayoutOptions,
-    ModuleOption,
     RadialSectorSpec,
     SceneLayoutResult,
 } from "./types.ts";
@@ -20,27 +19,28 @@ import {
     disambiguateDisplayNames,
     extractPackageName,
     extractRelativeModuleSegments,
-    findEffectiveModulePrefix,
     getAllUnits,
     getCubeSize,
     getRawDisplayName,
     inferHexagonalRole,
     isTestUnit,
-    layoutWrappedGroup,
+    resolveModuleScope,
+    sanitizeSizeTuple,
 } from "./shared.ts";
 import type { ModulePrefixInfo } from "./shared.ts";
 
+const HEX_APOTHEM_RATIO = Math.cos(Math.PI / 6); // ~0.866025
 const TRACK_RADIAL_STEP = MAX_SIZE * (1 + DEFORMATION_FACTOR) + 1.4;
 const TRACK_ARC_STEP = MAX_SIZE * (1 + DEFORMATION_FACTOR) + 1.4;
-const BAND_RADIAL_GAP = 4.2;
-const EMPTY_BAND_THICKNESS = 1.6;
-const EMPTY_BAND_GAP = 1.5;
+const BAND_RADIAL_GAP = 3.2;
+const EMPTY_BAND_THICKNESS = 2.4;
+const EMPTY_BAND_GAP = 1.6;
 
 const RING_COLORS: Record<HexagonalRingIndex, string> = {
     0: "#14b8a6", // Core / Domain
     1: "#6366f1", // Application (Use Cases / Services)
     2: "#0ea5e9", // Ports (Inbound / Outbound Interfaces)
-    3: "#94a3b8", // Adapters & Infrastructure
+    3: "#64748b", // Adapters & Infrastructure
 };
 
 const RING_SHORT_LABELS: Record<HexagonalRingIndex, string> = {
@@ -48,6 +48,21 @@ const RING_SHORT_LABELS: Record<HexagonalRingIndex, string> = {
     1: "Application",
     2: "Ports",
     3: "Adapters",
+};
+
+const RING_ORDER_LABELS: Record<HexagonalRingIndex, string> = {
+    0: "01",
+    1: "02",
+    2: "03",
+    3: "04",
+};
+
+// Stepped 3D terrace elevations (Domain highest at center -> Adapters at base)
+const RING_ELEVATION: Record<HexagonalRingIndex, { baseY: number; topY: number; thickness: number }> = {
+    0: { baseY: 2.4, topY: 3.6, thickness: 1.2 },
+    1: { baseY: 1.2, topY: 2.4, thickness: 1.2 },
+    2: { baseY: 0.0, topY: 1.2, thickness: 1.2 },
+    3: { baseY: -0.8, topY: 0.0, thickness: 0.8 },
 };
 
 const SECTOR_ACCENT_COLORS = [
@@ -108,7 +123,9 @@ function extractModuleSegment(
 function addCubeToConcentricScene(
     unit: ProcessedClassInstance,
     role: HexagonalRole,
-    position: [number, number, number],
+    x: number,
+    z: number,
+    ringTopY: number,
     groupKey: string,
     index: number,
     rowIdx: number,
@@ -121,6 +138,7 @@ function addCubeToConcentricScene(
     ringByCubeId: Record<string, CubeRingInfo>,
 ) {
     const size = getCubeSize(unit);
+    const position: [number, number, number] = [x, ringTopY + size[1] / 2, z];
     const rawDisplayName = getRawDisplayName(unit, groupKey, index);
     const rawId = unit.classInstance?.qualifiedName?.trim() || rawDisplayName;
     const id = allocateUniqueId(rawId, usedIds);
@@ -168,7 +186,7 @@ function trackCapacityForChord(radius: number, angularSpan: number, fullCircle: 
 function placeInAnnularBand(
     items: RoleItem[],
     startRadius: number,
-    z: number,
+    ringTopY: number,
     startAngle: number,
     endAngle: number,
     groupKey: string,
@@ -199,7 +217,9 @@ function placeInAnnularBand(
         addCubeToConcentricScene(
             unit,
             roleByUnit.get(unit) ?? "DOMAIN",
-            [0, 0, z],
+            0,
+            0,
+            ringTopY,
             groupKey,
             cursor,
             rowIdx,
@@ -227,11 +247,13 @@ function placeInAnnularBand(
                 ? startAngle + (i / countOnTrack) * 2 * Math.PI
                 : startAngle + ((i + 0.5) / countOnTrack) * (endAngle - startAngle);
             const x = Math.cos(angle) * currentRadius;
-            const y = Math.sin(angle) * currentRadius;
+            const z = Math.sin(angle) * currentRadius;
             addCubeToConcentricScene(
                 unit,
                 roleByUnit.get(unit) ?? "DOMAIN",
-                [x, y, z],
+                x,
+                z,
+                ringTopY,
                 groupKey,
                 cursor,
                 rowIdx,
@@ -312,7 +334,6 @@ function buildSectorBuckets(
         return sorted;
     }
 
-    // Group long tail modules into an "Other" sector when there are too many sectors
     if (sorted.length > MAX_RADIAL_SECTORS) {
         const kept = sorted.slice(0, MAX_RADIAL_SECTORS - 1);
         const tail = sorted.slice(MAX_RADIAL_SECTORS - 1);
@@ -331,7 +352,6 @@ function buildSectorBuckets(
         sorted = [...kept, otherBucket];
     }
 
-    // Weight angular span by peak inner-ring demand so domain-heavy modules don't inflate r0Outer
     const weights = sorted.map((s) =>
         Math.max(
             1,
@@ -346,7 +366,8 @@ function buildSectorBuckets(
     const minAngle = Math.min((2 * Math.PI) / (sorted.length * 2.2), 0.35);
     const remainingAngle = Math.max(0, 2 * Math.PI - minAngle * sorted.length);
 
-    let cursorAngle = Math.PI / 2;
+    // Start from -PI/2 (back) so sectors distribute cleanly around the XZ hexagon
+    let cursorAngle = -Math.PI / 2;
     sorted.forEach((sector, idx) => {
         sector.color = SECTOR_ACCENT_COLORS[idx % SECTOR_ACCENT_COLORS.length];
         const share = totalWeight > 0 ? weights[idx] / totalWeight : 1 / sorted.length;
@@ -359,36 +380,25 @@ function buildSectorBuckets(
     return sorted;
 }
 
+/**
+ * Expands a content outer radius into a circumscribed hexagon outer radius so all cubes stay
+ * comfortably inside the flat edges (apothem = R * cos(30deg)).
+ */
+function hexOuterRadiusForContent(contentRadius: number, minOuter: number): number {
+    return Math.max(minOuter, (contentRadius + MAX_SIZE * 0.95) / HEX_APOTHEM_RATIO);
+}
+
 export function computeConcentricLayout(
     projectData: ProjectAnalysisDTO,
     options?: LayoutOptions,
 ): SceneLayoutResult {
     const testUnitSet = new Set(projectData.testClasses || []);
     const allUnits = getAllUnits(projectData);
-
-    const allNonTestUnits = allUnits.filter((u) => !isTestUnit(u, testUnitSet));
-    const prefixInfo = findEffectiveModulePrefix(allNonTestUnits);
-
-    // Compute available top-level modules for the module filter dropdown
-    const moduleCounts = new Map<string, number>();
-    for (const unit of allNonTestUnits) {
-        const mod = extractModuleSegment(unit, prefixInfo, 0);
-        moduleCounts.set(mod, (moduleCounts.get(mod) ?? 0) + 1);
-    }
-    const availableModules: ModuleOption[] = Array.from(moduleCounts.entries())
-        .map(([key, count]) => ({ key, label: key, count }))
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-
-    const activeModuleFilter =
-        options?.moduleFilter && moduleCounts.has(options.moduleFilter)
-            ? options.moduleFilter
-            : null;
-
-    const scopedUnits = activeModuleFilter
-        ? allUnits.filter(
-              (u) => extractModuleSegment(u, prefixInfo, 0) === activeModuleFilter,
-          )
-        : allUnits;
+    const { prefixInfo, availableModules, activeModuleFilter, scopedUnits } = resolveModuleScope(
+        allUnits,
+        testUnitSet,
+        options?.moduleFilter,
+    );
 
     const nonTestItems: RoleItem[] = [];
     const testUnits: ProcessedClassInstance[] = [];
@@ -402,9 +412,6 @@ export function computeConcentricLayout(
         }
     }
 
-    // When viewing all modules -> slice by top-level module (depthOffset = 0).
-    // When focused on a single module -> slice by its submodules ONLY if they are real submodules
-    // (not architectural layer folders like domain/application/port/adapter).
     const sectorDepthOffset = activeModuleFilter ? 1 : 0;
     const rawSectorBuckets = buildSectorBuckets(nonTestItems, prefixInfo, sectorDepthOffset);
     const subpackagesAreLayers =
@@ -455,7 +462,6 @@ export function computeConcentricLayout(
             return [start + pad, end - pad] as const;
         };
 
-        // Ring 0: compute r0Start dynamically so the narrowest active sector never overlaps neighbors
         const activeDomainSectors = sectorBuckets.filter((s) => s.domain.length > 0);
         const minDomainSpan =
             activeDomainSectors.length > 0
@@ -473,7 +479,7 @@ export function computeConcentricLayout(
             const last = placeInAnnularBand(
                 sector.domain,
                 r0Start,
-                3,
+                RING_ELEVATION[0].topY,
                 a0,
                 a1,
                 `${sector.key}-domain`,
@@ -489,11 +495,11 @@ export function computeConcentricLayout(
             r0Max = Math.max(r0Max, last);
         }
         rows.push(ring0Cubes);
-        r0Outer = domainCount > 0 ? Math.max(4.0, r0Max + MAX_SIZE) : 3.0;
+        r0Outer = domainCount > 0 ? hexOuterRadiusForContent(r0Max, 5.2) : 4.2;
 
         // Ring 1: Application
-        r1Inner = r0Outer + (appCount > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
-        const r1Start = r1Inner + MAX_SIZE * 0.75;
+        r1Inner = r0Outer + 0.35;
+        const r1Start = r1Inner + (appCount > 0 ? BAND_RADIAL_GAP * 0.65 : EMPTY_BAND_GAP);
         let r1Max = r1Start;
         for (const sector of sectorBuckets) {
             if (sector.application.length === 0) continue;
@@ -501,7 +507,7 @@ export function computeConcentricLayout(
             const last = placeInAnnularBand(
                 sector.application,
                 r1Start,
-                1,
+                RING_ELEVATION[1].topY,
                 a0,
                 a1,
                 `${sector.key}-application`,
@@ -517,11 +523,14 @@ export function computeConcentricLayout(
             r1Max = Math.max(r1Max, last);
         }
         rows.push(ring1Cubes);
-        r1Outer = appCount > 0 ? r1Max + MAX_SIZE : r1Inner + EMPTY_BAND_THICKNESS;
+        r1Outer =
+            appCount > 0
+                ? hexOuterRadiusForContent(r1Max, r1Inner + EMPTY_BAND_THICKNESS)
+                : r1Inner + EMPTY_BAND_THICKNESS;
 
         // Ring 2: Ports
-        r2Inner = r1Outer + (totalPorts > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
-        const r2Start = r2Inner + MAX_SIZE * 0.75;
+        r2Inner = r1Outer + 0.35;
+        const r2Start = r2Inner + (totalPorts > 0 ? BAND_RADIAL_GAP * 0.65 : EMPTY_BAND_GAP);
         let r2Max = r2Start;
         for (const sector of sectorBuckets) {
             if (sector.ports.length === 0) continue;
@@ -529,7 +538,7 @@ export function computeConcentricLayout(
             const last = placeInAnnularBand(
                 sector.ports,
                 r2Start,
-                -1,
+                RING_ELEVATION[2].topY,
                 a0,
                 a1,
                 `${sector.key}-ports`,
@@ -545,11 +554,14 @@ export function computeConcentricLayout(
             r2Max = Math.max(r2Max, last);
         }
         rows.push(ring2Cubes);
-        r2Outer = totalPorts > 0 ? r2Max + MAX_SIZE : r2Inner + EMPTY_BAND_THICKNESS;
+        r2Outer =
+            totalPorts > 0
+                ? hexOuterRadiusForContent(r2Max, r2Inner + EMPTY_BAND_THICKNESS)
+                : r2Inner + EMPTY_BAND_THICKNESS;
 
         // Ring 3: Adapters
-        r3Inner = r2Outer + (totalAdapters > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
-        const r3Start = r3Inner + MAX_SIZE * 0.75;
+        r3Inner = r2Outer + 0.35;
+        const r3Start = r3Inner + (totalAdapters > 0 ? BAND_RADIAL_GAP * 0.65 : EMPTY_BAND_GAP);
         let r3Max = r3Start;
         for (const sector of sectorBuckets) {
             if (sector.adapters.length === 0) continue;
@@ -557,7 +569,7 @@ export function computeConcentricLayout(
             const last = placeInAnnularBand(
                 sector.adapters,
                 r3Start,
-                -3,
+                RING_ELEVATION[3].topY,
                 a0,
                 a1,
                 `${sector.key}-adapters`,
@@ -573,7 +585,10 @@ export function computeConcentricLayout(
             r3Max = Math.max(r3Max, last);
         }
         rows.push(ring3Cubes);
-        r3Outer = totalAdapters > 0 ? r3Max + MAX_SIZE : r3Inner + EMPTY_BAND_THICKNESS;
+        r3Outer =
+            totalAdapters > 0
+                ? hexOuterRadiusForContent(r3Max, r3Inner + EMPTY_BAND_THICKNESS)
+                : r3Inner + EMPTY_BAND_THICKNESS;
 
         for (const sector of sectorBuckets) {
             sectors.push({
@@ -587,7 +602,6 @@ export function computeConcentricLayout(
             });
         }
     } else {
-        // Single-module (or flat project) concentric layout with top/bottom Driving/Driven split
         const domainItems = nonTestItems.filter((i) => i.role === "DOMAIN");
         const applicationItems = nonTestItems.filter((i) => i.role === "APPLICATION");
         const inboundPortItems = nonTestItems.filter((i) => i.role === "INBOUND_PORT");
@@ -600,9 +614,9 @@ export function computeConcentricLayout(
         const r0Last = placeInAnnularBand(
             domainItems,
             0,
-            3,
-            Math.PI / 2,
-            Math.PI / 2 + 2 * Math.PI,
+            RING_ELEVATION[0].topY,
+            -Math.PI / 2,
+            -Math.PI / 2 + 2 * Math.PI,
             "domain",
             0,
             0,
@@ -614,16 +628,16 @@ export function computeConcentricLayout(
             ringByCubeId,
         );
         rows.push(ring0Cubes);
-        r0Outer = domainItems.length > 0 ? Math.max(3.5, r0Last + MAX_SIZE) : 2.4;
+        r0Outer = domainItems.length > 0 ? hexOuterRadiusForContent(r0Last, 4.8) : 4.0;
 
-        r1Inner = r0Outer + (applicationItems.length > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
+        r1Inner = r0Outer + 0.35;
         const ring1Cubes: CompUnitVisual[] = [];
         const r1Last = placeInAnnularBand(
             applicationItems,
-            r1Inner + MAX_SIZE * 0.75,
-            1,
-            Math.PI / 2,
-            Math.PI / 2 + 2 * Math.PI,
+            r1Inner + BAND_RADIAL_GAP * 0.65,
+            RING_ELEVATION[1].topY,
+            -Math.PI / 2,
+            -Math.PI / 2 + 2 * Math.PI,
             "application",
             1,
             1,
@@ -636,22 +650,25 @@ export function computeConcentricLayout(
         );
         rows.push(ring1Cubes);
         r1Outer =
-            applicationItems.length > 0 ? r1Last + MAX_SIZE : r1Inner + EMPTY_BAND_THICKNESS;
+            applicationItems.length > 0
+                ? hexOuterRadiusForContent(r1Last, r1Inner + EMPTY_BAND_THICKNESS)
+                : r1Inner + EMPTY_BAND_THICKNESS;
 
-        r2Inner = r1Outer + (totalPorts > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
-        const r2Start = r2Inner + MAX_SIZE * 0.75;
+        r2Inner = r1Outer + 0.35;
+        const r2Start = r2Inner + BAND_RADIAL_GAP * 0.65;
         const ring2Cubes: CompUnitVisual[] = [];
         let r2Last = r2Start;
-        const topPorts = inboundPortItems;
-        const bottomPorts = [...outboundPortItems, ...genericPortItems];
+        const leftPorts = inboundPortItems;
+        const rightPorts = [...outboundPortItems, ...genericPortItems];
 
-        if (topPorts.length > 0 && bottomPorts.length > 0) {
-            const topOuter = placeInAnnularBand(
-                topPorts,
+        if (leftPorts.length > 0 && rightPorts.length > 0) {
+            // Left (-X) for Inbound Ports, Right (+X) for Outbound Ports, keeping +Z clear for labels
+            const leftOuter = placeInAnnularBand(
+                leftPorts,
                 r2Start,
-                -1,
-                Math.PI * 0.08,
-                Math.PI * 0.92,
+                RING_ELEVATION[2].topY,
+                Math.PI * 0.62,
+                Math.PI * 1.38,
                 "inbound-ports",
                 2,
                 2,
@@ -662,12 +679,12 @@ export function computeConcentricLayout(
                 classPosMap,
                 ringByCubeId,
             );
-            const bottomOuter = placeInAnnularBand(
-                bottomPorts,
+            const rightOuter = placeInAnnularBand(
+                rightPorts,
                 r2Start,
-                -1,
-                Math.PI * 1.08,
-                Math.PI * 1.92,
+                RING_ELEVATION[2].topY,
+                -Math.PI * 0.38,
+                Math.PI * 0.38,
                 "outbound-ports",
                 2,
                 2,
@@ -678,15 +695,15 @@ export function computeConcentricLayout(
                 classPosMap,
                 ringByCubeId,
             );
-            r2Last = Math.max(topOuter, bottomOuter);
+            r2Last = Math.max(leftOuter, rightOuter);
         } else {
-            const singlePortGroup = topPorts.length > 0 ? topPorts : bottomPorts;
+            const singlePortGroup = leftPorts.length > 0 ? leftPorts : rightPorts;
             r2Last = placeInAnnularBand(
                 singlePortGroup,
                 r2Start,
-                -1,
-                Math.PI / 2,
-                Math.PI / 2 + 2 * Math.PI,
+                RING_ELEVATION[2].topY,
+                -Math.PI / 2,
+                -Math.PI / 2 + 2 * Math.PI,
                 "ports",
                 2,
                 2,
@@ -699,19 +716,22 @@ export function computeConcentricLayout(
             );
         }
         rows.push(ring2Cubes);
-        r2Outer = totalPorts > 0 ? r2Last + MAX_SIZE : r2Inner + EMPTY_BAND_THICKNESS;
+        r2Outer =
+            totalPorts > 0
+                ? hexOuterRadiusForContent(r2Last, r2Inner + EMPTY_BAND_THICKNESS)
+                : r2Inner + EMPTY_BAND_THICKNESS;
 
-        r3Inner = r2Outer + (totalAdapters > 0 ? BAND_RADIAL_GAP : EMPTY_BAND_GAP);
-        const r3Start = r3Inner + MAX_SIZE * 0.75;
+        r3Inner = r2Outer + 0.35;
+        const r3Start = r3Inner + BAND_RADIAL_GAP * 0.65;
         const ring3Cubes: CompUnitVisual[] = [];
         let r3Last = r3Start;
         if (drivingItems.length > 0 && drivenItems.length > 0) {
             const drivingOuter = placeInAnnularBand(
                 drivingItems,
                 r3Start,
-                -3,
-                Math.PI * 0.08,
-                Math.PI * 0.92,
+                RING_ELEVATION[3].topY,
+                Math.PI * 0.62,
+                Math.PI * 1.38,
                 "driving",
                 3,
                 3,
@@ -725,9 +745,9 @@ export function computeConcentricLayout(
             const drivenOuter = placeInAnnularBand(
                 drivenItems,
                 r3Start,
-                -3,
-                Math.PI * 1.08,
-                Math.PI * 1.92,
+                RING_ELEVATION[3].topY,
+                -Math.PI * 0.38,
+                Math.PI * 0.38,
                 "driven",
                 3,
                 3,
@@ -744,9 +764,9 @@ export function computeConcentricLayout(
             r3Last = placeInAnnularBand(
                 singleAdapterGroup,
                 r3Start,
-                -3,
-                Math.PI / 2,
-                Math.PI / 2 + 2 * Math.PI,
+                RING_ELEVATION[3].topY,
+                -Math.PI / 2,
+                -Math.PI / 2 + 2 * Math.PI,
                 "adapters",
                 3,
                 3,
@@ -759,7 +779,10 @@ export function computeConcentricLayout(
             );
         }
         rows.push(ring3Cubes);
-        r3Outer = totalAdapters > 0 ? r3Last + MAX_SIZE : r3Inner + EMPTY_BAND_THICKNESS;
+        r3Outer =
+            totalAdapters > 0
+                ? hexOuterRadiusForContent(r3Last, r3Inner + EMPTY_BAND_THICKNESS)
+                : r3Inner + EMPTY_BAND_THICKNESS;
     }
 
     const portsBreakdown =
@@ -772,76 +795,140 @@ export function computeConcentricLayout(
             ringIndex: 0,
             innerRadius: 0,
             outerRadius: r0Outer,
-            z: 3,
+            ...RING_ELEVATION[0],
             color: RING_COLORS[0],
-            label: `Ring 1 — Core / Domain (${domainCount})`,
+            orderLabel: RING_ORDER_LABELS[0],
+            shortLabel: RING_SHORT_LABELS[0],
+            classCount: domainCount,
+            label: `01 Domain (${domainCount})`,
         },
         {
             ringIndex: 1,
             innerRadius: r1Inner,
             outerRadius: r1Outer,
-            z: 1,
+            ...RING_ELEVATION[1],
             color: RING_COLORS[1],
-            label: `Ring 2 — Application (${appCount})`,
+            orderLabel: RING_ORDER_LABELS[1],
+            shortLabel: RING_SHORT_LABELS[1],
+            classCount: appCount,
+            label: `02 Application (${appCount})`,
         },
         {
             ringIndex: 2,
             innerRadius: r2Inner,
             outerRadius: r2Outer,
-            z: -1,
+            ...RING_ELEVATION[2],
             color: RING_COLORS[2],
-            label: `Ring 3 — Ports (${portsBreakdown})`,
+            orderLabel: RING_ORDER_LABELS[2],
+            shortLabel: RING_SHORT_LABELS[2],
+            classCount: totalPorts,
+            label: `03 Ports (${portsBreakdown})`,
         },
         {
             ringIndex: 3,
             innerRadius: r3Inner,
             outerRadius: r3Outer,
-            z: -3,
+            ...RING_ELEVATION[3],
             color: RING_COLORS[3],
-            label: `Ring 4 — Adapters (${drivingCount} driving / ${drivenCount} driven)`,
+            orderLabel: RING_ORDER_LABELS[3],
+            shortLabel: RING_SHORT_LABELS[3],
+            classCount: totalAdapters,
+            label: `04 Adapters (${drivingCount} driving / ${drivenCount} driven)`,
         },
     ];
 
-    const maxLabelExtent =
-        sectors.length > 0 ? Math.max(8, Math.min(34, r3Outer * 0.3)) : 0;
-
-    const boxes: LayoutBox[] = [];
+    const platforms: DistrictPlatformSpec[] = [];
     if (testUnits.length > 0) {
-        layoutWrappedGroup(
-            testUnits,
-            "testClasses",
-            `Test Classes (${testUnits.length})`,
-            -(r3Outer + maxLabelExtent + 4),
-            -3,
-            4,
-            usedIds,
-            rawNameCounts,
-            cubes,
-            classPosMap,
-            boxes,
-            rows,
+        const sortedTests = [...testUnits].sort(
+            (a, b) => (b.classInstance?.linesOfCode ?? 0) - (a.classInstance?.linesOfCode ?? 0),
         );
+        const cols = Math.max(1, Math.ceil(Math.sqrt(sortedTests.length * 1.8)));
+        const rowCount = Math.ceil(sortedTests.length / cols);
+        const testGap = 1.2;
+        const sizes = sortedTests.map(getCubeSize);
+        const cellStep = MAX_SIZE + testGap;
+        const gridW = cols * cellStep - testGap;
+        const gridD = rowCount * cellStep - testGap;
+        const platW = Math.max(10, gridW + 3.2);
+        const platD = Math.max(5.5, gridD + 3.6);
+        const platThickness = 0.5;
+        const platCenterZ = -(r3Outer + platD / 2 + 5.5);
+
+        platforms.push({
+            id: "hex-tests-platform",
+            label: "Test Classes",
+            breadcrumb: ["Test Classes"],
+            classCount: sortedTests.length,
+            depth: 0,
+            position: [0, -platThickness / 2, platCenterZ],
+            size: sanitizeSizeTuple([platW, platThickness, platD]),
+            color: "#e2e8f0",
+        });
+
+        const testRow: CompUnitVisual[] = [];
+        const startX = -gridW / 2;
+        const startZ = platCenterZ - gridD / 2 - 0.5;
+        sortedTests.forEach((unit, idx) => {
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const size = sizes[idx];
+            const rawDisplayName = getRawDisplayName(unit, "testClasses", idx);
+            const rawId = unit.classInstance?.qualifiedName?.trim() || rawDisplayName;
+            const id = allocateUniqueId(rawId, usedIds);
+            rawNameCounts.set(rawDisplayName, (rawNameCounts.get(rawDisplayName) ?? 0) + 1);
+
+            const position: [number, number, number] = [
+                startX + col * cellStep + MAX_SIZE / 2,
+                size[1] / 2,
+                startZ + row * cellStep + MAX_SIZE / 2,
+            ];
+            const cubeInfo: CompUnitVisual = {
+                id,
+                data: unit,
+                displayName: rawDisplayName,
+                position,
+                size,
+                rowIdx: 4,
+                isTest: true,
+            };
+            cubes.push(cubeInfo);
+            testRow.push(cubeInfo);
+            classPosMap[id] = position;
+        });
+        rows.push(testRow);
     }
 
     disambiguateDisplayNames(cubes, rawNameCounts);
 
-    const bounds = computeSceneBounds(cubes, rings, boxes);
+    const maxLabelExtent =
+        sectors.length > 0 ? Math.max(8, Math.min(26, r3Outer * 0.25)) : 0;
+
+    const bounds = computeSceneBounds(cubes, rings, [], platforms);
     if (sectors.length > 0) {
         bounds.width += maxLabelExtent * 2;
-        bounds.height += maxLabelExtent * 2;
+        bounds.depth += maxLabelExtent * 2;
     }
+
+    const legendLabels = rings.map((ring) => ({
+        key: `ring-${ring.ringIndex}`,
+        label: ring.label,
+        color: ring.color,
+    }));
 
     return {
         cubes,
         classPosMap,
-        boxes,
+        floors: [],
         rings,
-        platforms: [],
+        platforms,
+        districtRoads: [],
         sectors,
-        availableModules: availableModules.length >= 2 ? availableModules : [],
+        availableModules,
         ringByCubeId,
+        layerByCubeId: {},
         rows,
         bounds,
-        cameraPreset: "front",
+        cameraPreset: "hexagonal",
+        legendLabels,
     };
 }

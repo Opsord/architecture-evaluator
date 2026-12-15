@@ -373,13 +373,13 @@ const About: React.FC = () => {
                     SPATIAL ORGANIZATION
                   </div>
                   <h3 className="text-sm font-bold text-swamp-950">
-                    Horizontal Layers &amp; 4 Interactive 3D Views
+                    Stacked 3D Layers &amp; 3 Interactive 3D Views
                   </h3>
                   <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
                     Classes are grouped by responsibility (Controllers, Services, Repositories,
-                    Entities &amp; Documents, Test Classes, Other Classes). Beyond the original
-                    layered stack, ArchEv now supports <strong>Flow</strong>,{" "}
-                    <strong>Code City</strong>, and <strong>Concentric (Hexagonal)</strong> views.
+                    Entities &amp; Documents, Test Classes, Other Classes). ArchEv supports{" "}
+                    <strong>Layers</strong>, <strong>Hexagonal</strong>, and{" "}
+                    <strong>Code City</strong> 3D views with per-module filtering.
                   </p>
                 </div>
                 <div className="p-5 sm:p-6 space-y-2">

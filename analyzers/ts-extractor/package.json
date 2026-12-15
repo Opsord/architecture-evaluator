@@ -1,0 +1,20 @@
+{
+  "name": "archev-ts-extractor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript / JavaScript AST extractor for Architecture Evaluator",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=cjs --outfile=dist/ts-extractor.cjs",
+    "build:sea": "pnpm run build && node scripts/build-sea.mjs",
+    "test": "node --test --experimental-strip-types test/**/*.test.ts"
+  },
+  "dependencies": {
+    "typescript": "^5.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "esbuild": "^0.25.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'analyzers/ts-extractor/**'
       - 'backend/Dockerfile'
       - 'backend/.dockerignore'
       - 'backend/pom.xml'
@@ -18,6 +20,8 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'analyzers/ts-extractor/**'
       - 'backend/Dockerfile'
       - 'backend/.dockerignore'
       - 'backend/pom.xml'

@@ -38,10 +38,15 @@ public class FileManagerService {
     static final long MAX_TOTAL_EXTRACTED_BYTES = 300L * 1024 * 1024;
     static final long MAX_ENTRY_BYTES = 20L * 1024 * 1024;
     static final int MAX_ARCHIVE_ENTRIES = 10_000;
+    static final int MAX_SCANNED_ENTRIES = 100_000;
 
     private static final class ExtractionBudget {
         private long totalBytes;
         private int entryCount;
+        private int scannedEntries;
+    }
+
+    public record GitHubDownloadResult(File zipFile, String repositoryUrl, String resolvedBranch) {
     }
 
     // === Public API ===
@@ -51,6 +56,10 @@ public class FileManagerService {
      * Tries the {@code main} branch first and falls back to {@code master} on HTTP 404.
      */
     public File downloadGitHubRepository(String repoUrl) throws IOException {
+        return downloadGitHubRepositoryWithMetadata(repoUrl).zipFile();
+    }
+
+    public GitHubDownloadResult downloadGitHubRepositoryWithMetadata(String repoUrl) throws IOException {
         String trimmedUrl = repoUrl == null ? "" : repoUrl.trim();
         if (!isValidGitHubUrl(trimmedUrl)) {
             throw new IllegalArgumentException("Invalid GitHub repository URL: " + repoUrl);
@@ -59,17 +68,20 @@ public class FileManagerService {
         String[] parts = extractGitHubRepoDetails(trimmedUrl);
         String owner = parts[0];
         String repo = parts[1];
+        String canonicalUrl = "https://github.com/" + owner + "/" + repo;
 
         File tempDir = createSecureTempDirectory("githubRepo");
         try {
             String mainUrl = String.format("https://github.com/%s/%s/archive/refs/heads/main.zip", owner, repo);
             try {
-                return getZipFile(tempDir, mainUrl);
+                File zip = getZipFile(tempDir, mainUrl);
+                return new GitHubDownloadResult(zip, canonicalUrl, "main");
             } catch (GitHubDownloadException e) {
                 if (e.getHttpStatus() == HttpURLConnection.HTTP_NOT_FOUND) {
                     logger.info("Branch 'main' not found for {}/{}, falling back to 'master'", owner, repo);
                     String masterUrl = String.format("https://github.com/%s/%s/archive/refs/heads/master.zip", owner, repo);
-                    return getZipFile(tempDir, masterUrl);
+                    File zip = getZipFile(tempDir, masterUrl);
+                    return new GitHubDownloadResult(zip, canonicalUrl, "master");
                 }
                 throw e;
             }
@@ -256,6 +268,18 @@ public class FileManagerService {
             File extractedDir,
             ExtractionBudget budget
     ) throws IOException {
+        budget.scannedEntries++;
+        if (budget.scannedEntries > MAX_SCANNED_ENTRIES) {
+            throw new ArchiveLimitExceededException(
+                    "Archive exceeds maximum scanned entry limit (" + MAX_SCANNED_ENTRIES + ")"
+            );
+        }
+
+        String rawEntryName = entry.getName().replace("\\", "/");
+        if (rawEntryName.contains("/node_modules/") || rawEntryName.startsWith("node_modules/")) {
+            return;
+        }
+
         budget.entryCount++;
         if (budget.entryCount > MAX_ARCHIVE_ENTRIES) {
             throw new ArchiveLimitExceededException(
@@ -316,18 +340,62 @@ public class FileManagerService {
     }
 
     /**
-     * Keeps source and build descriptors; skips docs, assets, and other archive noise.
+     * Keeps source, build descriptors, and lightweight Git metadata; skips node_modules,
+     * build outputs, docs, assets, and other archive noise.
      */
     boolean isAnalysisPath(String entryName) {
         String normalized = entryName.replace("\\", "/");
+        if (containsIgnoredSegment(normalized)) {
+            return false;
+        }
+        if (isGitMetadataPath(normalized)) {
+            return true;
+        }
         int slash = normalized.lastIndexOf('/');
         String fileName = slash >= 0 ? normalized.substring(slash + 1) : normalized;
         if (fileName.equals("pom.xml")
                 || fileName.startsWith("build.gradle")
-                || fileName.startsWith("settings.gradle")) {
+                || fileName.startsWith("settings.gradle")
+                || fileName.equals("package.json")
+                || fileName.equals("tsconfig.json")) {
+            return true;
+        }
+        String lower = fileName.toLowerCase();
+        if (lower.endsWith(".d.ts") || lower.endsWith(".min.js")) {
+            return false;
+        }
+        if (lower.endsWith(".java")
+                || lower.endsWith(".ts")
+                || lower.endsWith(".tsx")
+                || lower.endsWith(".js")
+                || lower.endsWith(".jsx")
+                || lower.endsWith(".mjs")
+                || lower.endsWith(".cjs")) {
             return true;
         }
         return normalized.startsWith("src/") || normalized.contains("/src/");
+    }
+
+    private boolean containsIgnoredSegment(String normalizedPath) {
+        String padded = "/" + normalizedPath + "/";
+        return padded.contains("/node_modules/")
+                || padded.contains("/dist/")
+                || padded.contains("/build/")
+                || padded.contains("/target/")
+                || padded.contains("/coverage/")
+                || padded.contains("/.next/")
+                || padded.contains("/.nuxt/");
+    }
+
+    private boolean isGitMetadataPath(String normalizedPath) {
+        return normalizedPath.equals(".git/HEAD")
+                || normalizedPath.endsWith("/.git/HEAD")
+                || normalizedPath.equals(".git/config")
+                || normalizedPath.endsWith("/.git/config")
+                || normalizedPath.equals(".git/packed-refs")
+                || normalizedPath.endsWith("/.git/packed-refs")
+                || normalizedPath.startsWith(".git/refs/heads/")
+                || normalizedPath.contains("/.git/refs/heads/");
     }
 
     /**

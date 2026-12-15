@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import type { PerspectiveCamera } from "three";
-import LayerBox from "./elements/LayerBox.tsx";
+import BlueprintGrid from "./elements/BlueprintGrid.tsx";
+import LayerFloor from "./elements/LayerFloor.tsx";
 import ConcentricRing from "./elements/ConcentricRing.tsx";
 import DistrictPlatform from "./elements/DistrictPlatform.tsx";
 import RadialSectors from "./elements/RadialSectors.tsx";
 import CompUnitRow from "./agrupators/CompUnitRow.tsx";
 import type { FlaggedCube } from "./agrupators/CompUnitRow.tsx";
+import CityRoadsLayer from "./agrupators/CityRoadsLayer.tsx";
 import DependencyLinesLayer from "./agrupators/DependencyLinesLayer.tsx";
 import type { LineVisibilityMode } from "./agrupators/DependencyLinesLayer.tsx";
 import CameraControls from "./controls/CameraControls.tsx";
@@ -15,10 +17,14 @@ import {
     buildDependencyEdges,
     computeSceneLayout,
     isHexagonalViolation,
+    isLayerViolation,
 } from "./layouts/index.ts";
 import type {
     CameraPreset,
+    ConcentricRingSpec,
     DistrictPlatformSpec,
+    DistrictRoadSpec,
+    LayerFloorSpec,
     ModuleOption,
     SceneBounds,
     SceneLayoutMode,
@@ -68,47 +74,42 @@ const CameraFitter: React.FC<{
         const vFov = ((perspective.fov ?? 60) * Math.PI) / 180;
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
 
-        if (cameraPreset === "isometric") {
-            const boundingRadius = Math.hypot(bounds.width, bounds.depth, bounds.height) / 2;
-            const distV = boundingRadius / Math.sin(vFov / 2);
-            const distH = boundingRadius / Math.sin(hFov / 2);
-            const distance = Math.max(24, distV, distH) * 0.95;
+        const boundingRadius = Math.hypot(bounds.width, bounds.depth, bounds.height) / 2;
+        const distV = boundingRadius / Math.sin(vFov / 2);
+        const distH = boundingRadius / Math.sin(hFov / 2);
+        const distance = Math.max(24, distV, distH) * 0.95;
 
-            const requiredFar = Math.max(2500, distance * 4);
-            if (perspective.far !== requiredFar) {
-                perspective.far = requiredFar;
-                perspective.updateProjectionMatrix();
-            }
+        const requiredFar = Math.max(2500, distance * 4);
+        if (perspective.far !== requiredFar) {
+            perspective.far = requiredFar;
+            perspective.updateProjectionMatrix();
+        }
 
+        if (cameraPreset === "layered") {
+            camera.position.set(
+                bounds.centerX + distance * 0.42,
+                bounds.centerY + distance * 0.44,
+                bounds.centerZ + distance * 0.78,
+            );
+        } else if (cameraPreset === "hexagonal") {
+            camera.position.set(
+                bounds.centerX + distance * 0.14,
+                bounds.centerY + distance * 0.76,
+                bounds.centerZ + distance * 0.64,
+            );
+        } else {
             camera.position.set(
                 bounds.centerX + distance * 0.55,
                 bounds.centerY + distance * 0.65,
                 bounds.centerZ + distance * 0.65,
             );
-            if (controls) {
-                controls.target.set(bounds.centerX, bounds.centerY, bounds.centerZ);
-                controls.update();
-            } else {
-                camera.lookAt(bounds.centerX, bounds.centerY, bounds.centerZ);
-            }
+        }
+
+        if (controls) {
+            controls.target.set(bounds.centerX, bounds.centerY, bounds.centerZ);
+            controls.update();
         } else {
-            const distForHeight = bounds.height / 2 / Math.tan(vFov / 2);
-            const distForWidth = bounds.width / 2 / Math.tan(hFov / 2);
-            const distance = Math.max(20, distForHeight, distForWidth) * 1.15;
-
-            const requiredFar = Math.max(2500, distance * 4);
-            if (perspective.far !== requiredFar) {
-                perspective.far = requiredFar;
-                perspective.updateProjectionMatrix();
-            }
-
-            camera.position.set(bounds.centerX, bounds.centerY, bounds.maxZ + distance);
-            if (controls) {
-                controls.target.set(bounds.centerX, bounds.centerY, bounds.centerZ);
-                controls.update();
-            } else {
-                camera.lookAt(bounds.centerX, bounds.centerY, bounds.centerZ);
-            }
+            camera.lookAt(bounds.centerX, bounds.centerY, bounds.centerZ);
         }
         invalidate();
     }, [bounds, camera, cameraPreset, controls, fitKey, invalidate, size.width, size.height]);
@@ -156,6 +157,7 @@ interface CompUnitsSceneProps {
     layoutMode: SceneLayoutMode;
     lineVisibility: LineVisibilityMode;
     selectedModule: string | null;
+    hoveredHudLayerKey?: string | null;
     cameraResetNonce: number;
     onSceneMetaChange?: (meta: SceneMetadata) => void;
 }
@@ -170,6 +172,11 @@ export interface CompUnitVisual {
     isTest?: boolean;
 }
 
+interface HoverPillInfo {
+    title: string;
+    subtitle: string;
+}
+
 const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     projectData,
     selectedCube,
@@ -178,22 +185,26 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     layoutMode,
     lineVisibility,
     selectedModule,
+    hoveredHudLayerKey = null,
     cameraResetNonce,
     onSceneMetaChange,
 }) => {
     const [hoveredDistrict, setHoveredDistrict] = useState<DistrictPlatformSpec | null>(null);
-
-    const effectiveModule = layoutMode === "concentric" ? selectedModule : null;
+    const [hoveredFloor, setHoveredFloor] = useState<LayerFloorSpec | null>(null);
+    const [hoveredRing, setHoveredRing] = useState<ConcentricRingSpec | null>(null);
+    const [hoveredRoad, setHoveredRoad] = useState<DistrictRoadSpec | null>(null);
 
     const {
         cubes,
         classPosMap,
-        boxes,
+        floors,
         rings,
         platforms,
+        districtRoads,
         sectors = [],
         availableModules = EMPTY_MODULES,
         ringByCubeId,
+        layerByCubeId,
         rows,
         bounds,
         cameraPreset,
@@ -201,9 +212,9 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     } = useMemo(
         () =>
             computeSceneLayout(projectData, layoutMode, {
-                moduleFilter: effectiveModule,
+                moduleFilter: selectedModule,
             }),
-        [projectData, layoutMode, effectiveModule],
+        [projectData, layoutMode, selectedModule],
     );
 
     const allEdges = useMemo(
@@ -221,27 +232,36 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     );
 
     const outwardViolationCount = useMemo(() => {
-        if (layoutMode !== "concentric") {
-            return null;
-        }
-        let violations = 0;
-        for (const edge of allEdges) {
-            if (isHexagonalViolation(ringByCubeId[edge.source], ringByCubeId[edge.target])) {
-                violations++;
+        if (layoutMode === "concentric") {
+            let violations = 0;
+            for (const edge of allEdges) {
+                if (isHexagonalViolation(ringByCubeId[edge.source], ringByCubeId[edge.target])) {
+                    violations++;
+                }
             }
+            return violations;
         }
-        return violations;
-    }, [allEdges, layoutMode, ringByCubeId]);
+        if (layoutMode === "layers") {
+            let violations = 0;
+            for (const edge of allEdges) {
+                if (isLayerViolation(layerByCubeId[edge.source], layerByCubeId[edge.target])) {
+                    violations++;
+                }
+            }
+            return violations;
+        }
+        return null;
+    }, [allEdges, layerByCubeId, layoutMode, ringByCubeId]);
 
     const layerLabelItems = useMemo<LayerLabelItem[]>(() => {
         if (legendLabels && legendLabels.length > 0) {
             return legendLabels;
         }
         return [
-            ...rings.map((ring) => ({ label: ring.label, color: ring.color })),
-            ...boxes.map((box) => ({ label: box.label })),
+            ...rings.map((ring) => ({ key: `ring-${ring.ringIndex}`, label: ring.label, color: ring.color })),
+            ...floors.map((floor) => ({ key: floor.id, label: floor.label, color: floor.accentColor })),
         ];
-    }, [boxes, legendLabels, rings]);
+    }, [floors, legendLabels, rings]);
 
     const { searchableClasses, unitById } = useMemo(() => {
         const list: SearchableClassItem[] = [];
@@ -322,7 +342,10 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
 
     useEffect(() => {
         setHoveredDistrict(null);
-    }, [projectData, layoutMode]);
+        setHoveredFloor(null);
+        setHoveredRing(null);
+        setHoveredRoad(null);
+    }, [projectData, layoutMode, selectedModule]);
 
     const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
     const [contextLost, setContextLost] = useState(false);
@@ -336,6 +359,30 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
 
     const handleDistrictHoverEnd = useCallback((platformId: string) => {
         setHoveredDistrict((prev) => (prev?.id === platformId ? null : prev));
+    }, []);
+
+    const handleFloorHoverStart = useCallback((floor: LayerFloorSpec) => {
+        setHoveredFloor(floor);
+    }, []);
+
+    const handleFloorHoverEnd = useCallback((floorId: string) => {
+        setHoveredFloor((prev) => (prev?.id === floorId ? null : prev));
+    }, []);
+
+    const handleRingHoverStart = useCallback((ring: ConcentricRingSpec) => {
+        setHoveredRing(ring);
+    }, []);
+
+    const handleRingHoverEnd = useCallback((ringIndex: number) => {
+        setHoveredRing((prev) => (prev?.ringIndex === ringIndex ? null : prev));
+    }, []);
+
+    const handleRoadHoverStart = useCallback((road: DistrictRoadSpec) => {
+        setHoveredRoad(road);
+    }, []);
+
+    const handleRoadHoverEnd = useCallback((roadId: string) => {
+        setHoveredRoad((prev) => (prev?.id === roadId ? null : prev));
     }, []);
 
     useEffect(() => {
@@ -379,10 +426,46 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
         [unitById, setSelectedCube],
     );
 
+    const hoverPill: HoverPillInfo | null = useMemo(() => {
+        if (hoveredRoad) {
+            return {
+                title: `${hoveredRoad.fromLabel} ↔ ${hoveredRoad.toLabel}`,
+                subtitle: `${hoveredRoad.totalCount} deps (${hoveredRoad.forwardCount} → / ${hoveredRoad.backwardCount} ←)`,
+            };
+        }
+        if (hoveredDistrict) {
+            return {
+                title: hoveredDistrict.breadcrumb.join(" › "),
+                subtitle: `(${hoveredDistrict.classCount} ${hoveredDistrict.classCount === 1 ? "class" : "classes"})`,
+            };
+        }
+        if (hoveredFloor) {
+            return {
+                title: `${hoveredFloor.orderLabel} ${hoveredFloor.label}`,
+                subtitle: `(${hoveredFloor.classCount} ${hoveredFloor.classCount === 1 ? "class" : "classes"})`,
+            };
+        }
+        if (hoveredRing) {
+            return {
+                title: `${hoveredRing.orderLabel} ${hoveredRing.shortLabel}`,
+                subtitle: `(${hoveredRing.classCount} ${hoveredRing.classCount === 1 ? "class" : "classes"})`,
+            };
+        }
+        return null;
+    }, [hoveredDistrict, hoveredFloor, hoveredRing, hoveredRoad]);
+
+    const showCityRoads =
+        layoutMode === "codeCity" && districtRoads.length > 0 && lineVisibility !== "focus";
+
     return (
         <div
             className="relative w-full h-full min-h-0 bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)]"
-            onPointerLeave={() => setHoveredDistrict(null)}
+            onPointerLeave={() => {
+                setHoveredDistrict(null);
+                setHoveredFloor(null);
+                setHoveredRing(null);
+                setHoveredRoad(null);
+            }}
         >
             <Canvas
                 className="w-full h-full"
@@ -392,7 +475,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                         ? "always"
                         : "demand"
                 }
-                camera={{ position: [0, 0, 20], fov: 60, near: 0.1, far: 2500 }}
+                camera={{ position: [0, 20, 20], fov: 60, near: 0.1, far: 2500 }}
                 onCreated={({ gl }) => setCanvasEl(gl.domElement)}
                 onPointerMissed={() => {
                     if (selectedCubeRef.current) {
@@ -400,14 +483,29 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     }
                 }}
             >
-                <ambientLight intensity={0.55} />
-                <directionalLight position={[5, 10, 7]} intensity={1} />
+                {/* Soft 3-point architectural blueprint lighting (no heavy shadow maps) */}
+                <hemisphereLight args={["#e6fffc", "#94a3b8", 0.72]} />
+                <directionalLight position={[18, 32, 22]} intensity={0.95} color="#ffffff" />
+                <directionalLight position={[-20, 14, -18]} intensity={0.38} color="#cff8f5" />
+
                 <ContextRestoreInvalidator />
                 <CameraFitter
                     bounds={bounds}
                     cameraPreset={cameraPreset}
-                    fitKey={`${projectVersionRef.current}-${layoutMode}-${effectiveModule ?? "all"}-${cameraResetNonce}`}
+                    fitKey={`${projectVersionRef.current}-${layoutMode}-${selectedModule ?? "all"}-${cameraResetNonce}`}
                 />
+
+                <BlueprintGrid bounds={bounds} />
+
+                {floors.map((floor) => (
+                    <LayerFloor
+                        key={floor.id}
+                        floor={floor}
+                        isHovered={hoveredFloor?.id === floor.id || hoveredHudLayerKey === floor.id}
+                        onHoverStart={handleFloorHoverStart}
+                        onHoverEnd={handleFloorHoverEnd}
+                    />
+                ))}
 
                 {platforms.map((platform) => (
                     <DistrictPlatform
@@ -419,25 +517,30 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     />
                 ))}
 
+                {showCityRoads && (
+                    <CityRoadsLayer
+                        roads={districtRoads}
+                        hoveredRoadId={hoveredRoad?.id ?? null}
+                        dimmed={selectedCube !== null}
+                        onHoverStart={handleRoadHoverStart}
+                        onHoverEnd={handleRoadHoverEnd}
+                    />
+                )}
+
                 {rings.map((ring) => (
                     <ConcentricRing
                         key={`ring-${ring.ringIndex}`}
-                        innerRadius={ring.innerRadius}
-                        outerRadius={ring.outerRadius}
-                        z={ring.z}
-                        color={ring.color}
+                        ring={ring}
+                        isHovered={
+                            hoveredRing?.ringIndex === ring.ringIndex ||
+                            hoveredHudLayerKey === `ring-${ring.ringIndex}`
+                        }
+                        onHoverStart={handleRingHoverStart}
+                        onHoverEnd={handleRingHoverEnd}
                     />
                 ))}
 
                 {sectors.length > 0 && <RadialSectors sectors={sectors} />}
-
-                {boxes.map((box) => (
-                    <LayerBox
-                        key={`box-${box.rowIdx}`}
-                        position={box.boxPos}
-                        size={box.boxSize}
-                    />
-                ))}
 
                 {cubesByRow.map((rowCubes, idx) => (
                     <CompUnitRow
@@ -452,8 +555,10 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     allEdges={allEdges}
                     selectedCube={selectedCube}
                     ringByCubeId={layoutMode === "concentric" ? ringByCubeId : undefined}
+                    layerByCubeId={layoutMode === "layers" ? layerByCubeId : undefined}
                     lineVisibility={lineVisibility}
-                    arcDirection={cameraPreset === "isometric" ? "up" : "front"}
+                    arcDirection={layoutMode === "layers" ? "layered" : "up"}
+                    useSkybridges={layoutMode === "codeCity"}
                 />
 
                 <CameraControls cameraPreset={cameraPreset} />
@@ -478,18 +583,13 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     </button>
                 </div>
             )}
-            {hoveredDistrict && (
+            {hoverPill && (
                 <div
                     aria-live="polite"
                     className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[85%] truncate rounded-full bg-white/90 backdrop-blur-md px-3.5 py-1.5 text-xs text-swamp-900 shadow-md border border-bright-turquoise-200/90 flex items-center gap-1.5"
                 >
-                    <span className="font-semibold text-primary-dark">
-                        {hoveredDistrict.breadcrumb.join(" › ")}
-                    </span>
-                    <span className="text-swamp-600">
-                        ({hoveredDistrict.classCount}{" "}
-                        {hoveredDistrict.classCount === 1 ? "class" : "classes"})
-                    </span>
+                    <span className="font-semibold text-primary-dark">{hoverPill.title}</span>
+                    <span className="text-swamp-600">{hoverPill.subtitle}</span>
                 </div>
             )}
         </div>

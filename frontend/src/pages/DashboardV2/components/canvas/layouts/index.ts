@@ -2,25 +2,25 @@ import type { ProjectAnalysisDTO } from "../../../../../types/ProjectAnalysisIns
 import { LayerAnnotation } from "../../../../../types/class/LayerAnnotation.ts";
 import type { LayoutDefinition, LayoutOptions, SceneLayoutMode, SceneLayoutResult } from "./types.ts";
 import {
-    extractRelativeModuleSegments,
-    findEffectiveModulePrefix,
     getAllUnits,
     inferHexagonalRole,
     isTestUnit,
 } from "./shared.ts";
 import { computeLayersLayout } from "./layersLayout.ts";
-import { computeFlowLayout } from "./flowLayout.ts";
 import { computeConcentricLayout } from "./concentricLayout.ts";
 import { computeCodeCityLayout } from "./codeCityLayout.ts";
 
 export type {
     CameraPreset,
     ConcentricRingSpec,
+    CubeLayerInfo,
     CubeRingInfo,
     DependencyEdge,
     DistrictPlatformSpec,
+    DistrictRoadSpec,
     HexagonalRingIndex,
-    LayoutBox,
+    LayerFloorSpec,
+    LayerTierIndex,
     LayoutDefinition,
     LayoutOptions,
     ModuleOption,
@@ -34,6 +34,7 @@ export {
     buildDependencyEdges,
     inferHexagonalRole,
     isHexagonalViolation,
+    isLayerViolation,
     shouldShowDependencyEdge,
 } from "./shared.ts";
 
@@ -41,28 +42,21 @@ export const LAYOUT_REGISTRY: readonly LayoutDefinition[] = [
     {
         id: "layers",
         label: "Layers",
-        title: "Group classes by Spring/JPA architectural layers",
-        cameraPreset: "front",
+        title: "Stacked 3D Spring/JPA floors with module sub-platforms and reverse-layer violation detection",
+        cameraPreset: "layered",
         compute: computeLayersLayout,
-    },
-    {
-        id: "flow",
-        label: "Flow",
-        title: "Group classes by stability (Instability I) from entry points to stable foundation",
-        cameraPreset: "front",
-        compute: computeFlowLayout,
     },
     {
         id: "concentric",
         label: "Hexagonal",
-        title: "Concentric rings (Domain, Application, Ports, Adapters) with outward dependency violation detection",
-        cameraPreset: "front",
+        title: "3D stepped hexagonal terraces (Domain, Application, Ports, Adapters) with outward violation detection",
+        cameraPreset: "hexagonal",
         compute: computeConcentricLayout,
     },
     {
         id: "codeCity",
         label: "Code City",
-        title: "3D nested package districts with building height = LOC and footprint = methods",
+        title: "3D package districts with inter-district roads and elevated skybridges on selection",
         cameraPreset: "isometric",
         compute: computeCodeCityLayout,
     },
@@ -111,13 +105,5 @@ export function suggestDefaultLayout(projectData: ProjectAnalysisDTO): SceneLayo
         return "layers";
     }
 
-    const prefixInfo = findEffectiveModulePrefix(nonTestUnits);
-    const topDistricts = new Set(
-        nonTestUnits.map((u) => extractRelativeModuleSegments(u, prefixInfo)[0]),
-    );
-    if (topDistricts.size >= 3) {
-        return "codeCity";
-    }
-
-    return "flow";
+    return "codeCity";
 }

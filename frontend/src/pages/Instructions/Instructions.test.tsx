@@ -17,7 +17,7 @@ describe('Instructions page', () => {
     const user = userEvent.setup()
     render(<Instructions />)
 
-    expect(screen.getByText('4 Interactive 3D Views')).toBeInTheDocument()
+    expect(screen.getByText('3 Interactive 3D Views')).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /Architecture/i }))
     expect(screen.getByText('Architectural Classification')).toBeInTheDocument()

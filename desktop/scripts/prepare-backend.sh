@@ -65,4 +65,28 @@ fi
 echo "[prepare-backend] Archiving custom JRE into ${JRE_ARCHIVE}..."
 tar -czf "${JRE_ARCHIVE}" -C "${JRE_STAGE_DIR}/jre" .
 
+EXTRACTOR_DIR="${REPO_ROOT}/analyzers/ts-extractor"
+ANALYZERS_OUT_DIR="${RESOURCES_DIR}/analyzers"
+if [[ ! -f "${EXTRACTOR_DIR}/package.json" ]]; then
+    echo "Error: Expected ts-extractor package.json not found at ${EXTRACTOR_DIR}" >&2
+    exit 1
+fi
+
+echo "[prepare-backend] Building standalone Node SEA TypeScript extractor..."
+(
+    cd "${EXTRACTOR_DIR}"
+    pnpm install
+    pnpm run build:sea
+)
+SEA_BIN="${EXTRACTOR_DIR}/dist/ts-extractor"
+if [[ ! -f "${SEA_BIN}" ]]; then
+    echo "Error: Expected standalone extractor not found at ${SEA_BIN}" >&2
+    exit 1
+fi
+rm -rf "${ANALYZERS_OUT_DIR}"
+mkdir -p "${ANALYZERS_OUT_DIR}"
+cp -f "${SEA_BIN}" "${ANALYZERS_OUT_DIR}/ts-extractor"
+chmod +x "${ANALYZERS_OUT_DIR}/ts-extractor"
+echo "[prepare-backend] Copied ts-extractor -> ${ANALYZERS_OUT_DIR}/ts-extractor"
+
 echo "[prepare-backend] Done. Resources ready in ${RESOURCES_DIR}"

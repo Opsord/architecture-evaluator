@@ -1,73 +1,231 @@
-import React, { useEffect, useMemo } from "react";
-import { DoubleSide, RingGeometry } from "three";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+    CanvasTexture,
+    Color,
+    EdgesGeometry,
+    ExtrudeGeometry,
+    LinearFilter,
+    Path,
+    PlaneGeometry,
+    Shape,
+} from "three";
+import type { ConcentricRingSpec } from "../layouts/types.ts";
 
 export interface ConcentricRingProps {
-    innerRadius: number;
-    outerRadius: number;
-    z: number;
-    color: string;
+    ring: ConcentricRingSpec;
+    isHovered?: boolean;
+    onHoverStart?: (ring: ConcentricRingSpec) => void;
+    onHoverEnd?: (ringIndex: number) => void;
 }
 
+const HEX_SIDES = 6;
+const HEX_APOTHEM_RATIO = Math.cos(Math.PI / 6);
+const UNIT_PLANE_GEOMETRY = new PlaneGeometry(1, 1);
 const noopRaycast = () => {};
 
+function createFlatTopHexShape(radius: number): Shape {
+    const shape = new Shape();
+    for (let i = 0; i < HEX_SIDES; i++) {
+        const angle = (i * Math.PI) / 3;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    return shape;
+}
+
+function createFlatTopHexHole(radius: number): Path {
+    const path = new Path();
+    for (let i = HEX_SIDES - 1; i >= 0; i--) {
+        const angle = (i * Math.PI) / 3;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (i === HEX_SIDES - 1) path.moveTo(x, y);
+        else path.lineTo(x, y);
+    }
+    path.closePath();
+    return path;
+}
+
+interface RingLabelData {
+    texture: CanvasTexture;
+    aspect: number;
+}
+
+function createRingLabelTexture(
+    orderLabel: string,
+    shortLabel: string,
+    classCount: number,
+    color: string,
+): RingLabelData | null {
+    if (typeof document === "undefined") {
+        return null;
+    }
+    const heightPx = 88;
+    const canvas = document.createElement("canvas");
+    canvas.width = 520;
+    canvas.height = heightPx;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+        return null;
+    }
+
+    const text = `${orderLabel} ${shortLabel.toUpperCase()} · ${classCount}`;
+    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    const measuredW = Math.ceil(ctx.measureText(text).width);
+    const widthPx = Math.max(180, Math.min(560, measuredW + 64));
+    canvas.width = widthPx;
+
+    ctx.clearRect(0, 0, widthPx, heightPx);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(6, 10, widthPx - 12, heightPx - 20, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(28, heightPx / 2, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#051c1f";
+    ctx.fillText(text, 48, heightPx / 2);
+
+    const texture = new CanvasTexture(canvas);
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return { texture, aspect: widthPx / heightPx };
+}
+
 const ConcentricRing: React.FC<ConcentricRingProps> = ({
-    innerRadius,
-    outerRadius,
-    z,
-    color,
+    ring,
+    isHovered = false,
+    onHoverStart,
+    onHoverEnd,
 }) => {
-    const borderThickness = Math.max(0.2, outerRadius * 0.01);
+    const {
+        ringIndex,
+        innerRadius,
+        outerRadius,
+        baseY,
+        topY,
+        thickness,
+        color,
+        orderLabel,
+        shortLabel,
+        classCount,
+    } = ring;
+
     const safeInner = Math.max(0, innerRadius);
-    const borderInner = Math.max(0.2, outerRadius - borderThickness);
 
-    const bandGeometry = useMemo(
-        () => new RingGeometry(safeInner, outerRadius, 96),
-        [safeInner, outerRadius],
-    );
-    const borderGeometry = useMemo(
-        () => new RingGeometry(borderInner, outerRadius, 96),
-        [borderInner, outerRadius],
-    );
+    const { geometry, edgesGeometry } = useMemo(() => {
+        const shape = createFlatTopHexShape(outerRadius);
+        if (safeInner > 0.1 && safeInner < outerRadius - 0.1) {
+            shape.holes.push(createFlatTopHexHole(safeInner));
+        }
+        const extruded = new ExtrudeGeometry(shape, {
+            depth: thickness,
+            bevelEnabled: false,
+            curveSegments: 1,
+        });
+        // Rotate so extrusion goes upward along +Y in the XZ plane
+        extruded.rotateX(-Math.PI / 2);
+        const edges = new EdgesGeometry(extruded, 20);
+        return { geometry: extruded, edgesGeometry: edges };
+    }, [outerRadius, safeInner, thickness]);
 
     useEffect(() => {
         return () => {
-            bandGeometry.dispose();
+            geometry.dispose();
+            edgesGeometry.dispose();
         };
-    }, [bandGeometry]);
+    }, [geometry, edgesGeometry]);
+
+    const surfaceColor = useMemo(() => {
+        const c = new Color(color);
+        return c.lerp(new Color("#ffffff"), 0.72).getStyle();
+    }, [color]);
+
+    const [labelData, setLabelData] = useState<RingLabelData | null>(null);
 
     useEffect(() => {
+        const created = createRingLabelTexture(orderLabel, shortLabel, classCount, color);
+        setLabelData(created);
         return () => {
-            borderGeometry.dispose();
+            created?.texture.dispose();
         };
-    }, [borderGeometry]);
+    }, [orderLabel, shortLabel, classCount, color]);
+
+    // Front flat edge of the flat-top hexagon sits at z = outerRadius * cos(30deg)
+    const frontEdgeZ = outerRadius * HEX_APOTHEM_RATIO;
+    const bandWidth = safeInner > 0 ? (outerRadius - safeInner) * HEX_APOTHEM_RATIO : frontEdgeZ;
+    const labelHeight = Math.min(2.2, Math.max(1.15, bandWidth * 0.42));
+    const labelWidth = labelData ? labelHeight * labelData.aspect : labelHeight * 3.5;
+    const labelZ = frontEdgeZ - labelHeight * 0.55 - 0.2;
 
     return (
-        <group position={[0, 0, z]}>
-            {/* Soft annular band fill */}
+        <group>
             <mesh
-                geometry={bandGeometry}
+                position={[0, baseY, 0]}
+                geometry={geometry}
                 renderOrder={-3}
-                raycast={noopRaycast}
-                position={[0, 0, -0.1]}
+                onPointerOver={(event) => {
+                    event.stopPropagation();
+                    onHoverStart?.(ring);
+                }}
+                onPointerOut={() => {
+                    onHoverEnd?.(ringIndex);
+                }}
             >
-                <meshBasicMaterial
-                    color={color}
-                    transparent={true}
-                    opacity={0.07}
-                    side={DoubleSide}
-                    depthWrite={false}
+                <meshStandardMaterial
+                    color={surfaceColor}
+                    roughness={0.8}
+                    metalness={0.04}
+                    emissive={isHovered ? color : "#000000"}
+                    emissiveIntensity={isHovered ? 0.22 : 0}
                 />
             </mesh>
-            {/* Outer perimeter border */}
-            <mesh geometry={borderGeometry} renderOrder={-2} raycast={noopRaycast}>
-                <meshBasicMaterial
-                    color={color}
+            <lineSegments
+                position={[0, baseY, 0]}
+                geometry={edgesGeometry}
+                raycast={noopRaycast}
+                renderOrder={-2}
+            >
+                <lineBasicMaterial
+                    color={isHovered ? "#06deba" : color}
                     transparent={true}
-                    opacity={0.4}
-                    side={DoubleSide}
-                    depthWrite={false}
+                    opacity={isHovered ? 1 : 0.8}
                 />
-            </mesh>
+            </lineSegments>
+            {labelData && (
+                <mesh
+                    position={[0, topY + 0.06, labelZ]}
+                    rotation={[-Math.PI / 2, 0, 0]}
+                    scale={[labelWidth, labelHeight, 1]}
+                    geometry={UNIT_PLANE_GEOMETRY}
+                    raycast={noopRaycast}
+                    renderOrder={1}
+                >
+                    <meshBasicMaterial
+                        map={labelData.texture}
+                        transparent={true}
+                        depthWrite={false}
+                        polygonOffset={true}
+                        polygonOffsetFactor={-1}
+                        polygonOffsetUnits={-1}
+                    />
+                </mesh>
+            )}
         </group>
     );
 };

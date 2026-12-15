@@ -37,7 +37,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/backend/app.jar": "backend/app.jar"
+      "resources/backend/app.jar": "backend/app.jar",
+      "resources/analyzers/*": "analyzers/"
     }
   },
   "plugins": {

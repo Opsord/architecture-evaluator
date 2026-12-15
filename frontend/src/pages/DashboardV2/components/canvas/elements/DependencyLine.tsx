@@ -1,12 +1,12 @@
 import React, { useMemo } from "react";
 import { Line, Html } from "@react-three/drei";
-import { Vector3, CatmullRomCurve3 } from "three";
+import { Vector3, CatmullRomCurve3, ConeGeometry, Quaternion } from "three";
 
 const BASE_LINE_WIDTH = 2;
 const DENSE_BASE_LINE_WIDTH = 1;
 const VIOLATION_LINE_WIDTH = 3;
 const DENSE_VIOLATION_LINE_WIDTH = 2;
-const CONNECTED_LINE_WIDTH = 5;
+const CONNECTED_LINE_WIDTH = 4.5;
 const HOVER_LINE_WIDTH = 6;
 
 const COLOR_DEFAULT = "#17474a";
@@ -16,8 +16,8 @@ const COLOR_VIOLATION = "#e53935";
 const COLOR_VIOLATION_HOVERED = "#ff1744";
 const OPACITY_DEFAULT = 0.14;
 const OPACITY_DENSE_DEFAULT = 0.05;
-const OPACITY_VIOLATION = 0.75;
-const OPACITY_DENSE_VIOLATION = 0.55;
+const OPACITY_VIOLATION = 0.78;
+const OPACITY_DENSE_VIOLATION = 0.58;
 const OPACITY_ACTIVE = 1;
 
 const COLOR_INCOMING = "#ffb347";
@@ -32,6 +32,8 @@ const CONTROL_POINT_OFFSET_FRONT = new Vector3(0, -1, 1);
 const CONTROL_POINT_OFFSET_UP = new Vector3(0, 1.35, 0);
 const UP_AXIS_Z = new Vector3(0, 0, 1);
 const UP_AXIS_Y = new Vector3(0, 1, 0);
+const SHARED_ARROW_GEOMETRY = new ConeGeometry(0.24, 0.62, 6);
+const noopRaycast = () => {};
 
 interface DependencyLineProps {
     from: [number, number, number];
@@ -48,7 +50,7 @@ interface DependencyLineProps {
     violationMessage?: string;
     dense?: boolean;
     bidirectional?: boolean;
-    arcDirection?: "front" | "up";
+    arcDirection?: "front" | "up" | "layered";
 }
 
 const DependencyLine: React.FC<DependencyLineProps> = ({
@@ -66,21 +68,38 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
     violationMessage,
     dense = false,
     bidirectional = false,
-    arcDirection = "front",
+    arcDirection = "up",
 }) => {
     const lineKey = `${source}->${target}`;
 
-    const { curvePoints, tooltipPosition } = useMemo(() => {
+    const { curvePoints, tooltipPosition, arrowPosition, arrowQuaternion } = useMemo(() => {
         const fromVec = new Vector3(...from);
         const toVec = new Vector3(...to);
         const distance = fromVec.distanceTo(toVec);
         const sag = Math.max(SAG_MIN, distance * SAG_FACTOR);
-        const baseOffset = arcDirection === "up" ? CONTROL_POINT_OFFSET_UP : CONTROL_POINT_OFFSET_FRONT;
-        const offset = baseOffset.clone().multiplyScalar(sag);
+
+        const isLayeredVertical =
+            arcDirection === "layered" && Math.abs(fromVec.y - toVec.y) > 1.5;
+
+        const offset = new Vector3();
+        if (isLayeredVertical) {
+            // Bow slightly outward along +Z/radial so inter-floor lines clear intermediate cubes
+            const midXZ = new Vector3((fromVec.x + toVec.x) / 2, 0, (fromVec.z + toVec.z) / 2);
+            if (midXZ.lengthSq() > 0.01) {
+                midXZ.normalize().multiplyScalar(Math.min(3.5, Math.max(1.2, sag * 0.45)));
+                offset.copy(midXZ);
+            } else {
+                offset.set(0, 0, 1.5);
+            }
+        } else {
+            const baseOffset =
+                arcDirection === "front" ? CONTROL_POINT_OFFSET_FRONT : CONTROL_POINT_OFFSET_UP;
+            offset.copy(baseOffset).multiplyScalar(sag);
+        }
 
         if (bidirectional) {
             const dir = toVec.clone().sub(fromVec);
-            const perpAxis = arcDirection === "up" ? UP_AXIS_Y : UP_AXIS_Z;
+            const perpAxis = arcDirection === "front" ? UP_AXIS_Z : UP_AXIS_Y;
             const perp = dir.clone().cross(perpAxis);
             if (perp.lengthSq() > 0.0001) {
                 perp.normalize().multiplyScalar(Math.min(4, Math.max(0.8, sag * 0.35)));
@@ -90,16 +109,21 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
 
         const control1 = fromVec.clone().lerp(toVec, CONTROL1_LERP).add(offset);
         const control2 = fromVec.clone().lerp(toVec, CONTROL2_LERP).add(offset);
-        if (arcDirection === "up") {
-            const arcPeakY = Math.max(fromVec.y, toVec.y) + Math.min(14, Math.max(4.5, sag * 1.1));
+        if (arcDirection === "up" || (arcDirection === "layered" && !isLayeredVertical)) {
+            const arcPeakY = Math.max(fromVec.y, toVec.y) + Math.min(12, Math.max(3.5, sag * 0.95));
             control1.y = arcPeakY;
             control2.y = arcPeakY;
         }
         const curve = new CatmullRomCurve3([fromVec, control1, control2, toVec]);
         const midpoint = curve.getPoint(0.5);
+        // Arrow points from target (dependent) toward source (dependency)
+        const tangent = curve.getTangent(0.5).normalize().negate();
+        const quat = new Quaternion().setFromUnitVectors(UP_AXIS_Y, tangent);
         return {
             curvePoints: curve.getPoints(CURVE_POINTS).map((v) => v.toArray() as [number, number, number]),
             tooltipPosition: midpoint.toArray() as [number, number, number],
+            arrowPosition: midpoint.toArray() as [number, number, number],
+            arrowQuaternion: quat,
         };
     }, [from, to, bidirectional, arcDirection]);
 
@@ -138,6 +162,8 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
                     ? DENSE_BASE_LINE_WIDTH
                     : BASE_LINE_WIDTH;
 
+    const showDirectionArrow = isConnected || isHovered || (isViolation && !dense);
+
     return (
         <group>
             <Line
@@ -154,6 +180,17 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
                     setHoveredLine((prev) => (prev === lineKey ? null : prev));
                 }}
             />
+            {showDirectionArrow && (
+                <mesh
+                    geometry={SHARED_ARROW_GEOMETRY}
+                    position={arrowPosition}
+                    quaternion={arrowQuaternion}
+                    raycast={noopRaycast}
+                    renderOrder={2}
+                >
+                    <meshBasicMaterial color={color} transparent={true} opacity={opacity} />
+                </mesh>
+            )}
             {isHovered && (
                 <Html position={tooltipPosition} center style={{ pointerEvents: "none" }}>
                     <div

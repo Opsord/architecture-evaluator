@@ -6,16 +6,15 @@ interface CameraControlsProps {
     cameraPreset: CameraPreset;
 }
 
-const CameraControls: React.FC<CameraControlsProps> = ({ cameraPreset }) => {
-    const isIsometric = cameraPreset === "isometric";
+const CameraControls: React.FC<CameraControlsProps> = ({ cameraPreset: _cameraPreset }) => {
     return (
         <OrbitControls
             makeDefault
             enableRotate={true}
             enablePan={true}
             enableZoom={true}
-            minPolarAngle={isIsometric ? 0.05 : Math.PI / 6}
-            maxPolarAngle={isIsometric ? Math.PI / 2 - 0.05 : (5 * Math.PI) / 6}
+            minPolarAngle={0.08}
+            maxPolarAngle={Math.PI / 2 - 0.04}
             screenSpacePanning={true}
         />
     );

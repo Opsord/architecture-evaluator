@@ -33,6 +33,11 @@ vi.mock('@react-three/drei', () => ({
 }))
 
 import CubeElement from './elements/CubeElement'
+import BlueprintGrid from './elements/BlueprintGrid'
+import LayerFloor from './elements/LayerFloor'
+import ConcentricRing from './elements/ConcentricRing'
+import CityRoadsLayer from './agrupators/CityRoadsLayer'
+import SkybridgeLayer from './agrupators/SkybridgeLayer'
 import DependencyLinesLayer from './agrupators/DependencyLinesLayer'
 import RadialSectors from './elements/RadialSectors'
 import DistrictPlatform from './elements/DistrictPlatform'
@@ -281,5 +286,89 @@ describe('3D canvas elements & agrupators', () => {
       </>,
     )
     expect(container.querySelectorAll('linesegments').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('renders BlueprintGrid, LayerFloor, extruded ConcentricRing, CityRoadsLayer and SkybridgeLayer', () => {
+    const { container } = render(
+      <>
+        <BlueprintGrid
+          bounds={{ centerX: 0, centerY: 0, centerZ: 0, width: 30, height: 15, depth: 30, minY: -2, maxZ: 15 }}
+        />
+        <LayerFloor
+          floor={{
+            id: 'floor-controllers',
+            key: 'controllers',
+            label: 'Controllers',
+            orderLabel: '01',
+            tierIndex: 0,
+            classCount: 3,
+            position: [0, 5, 0],
+            size: [16, 0.42, 10],
+            color: '#e0f2fe',
+            accentColor: '#0284c7',
+          }}
+          isHovered={true}
+          onHoverStart={vi.fn()}
+          onHoverEnd={vi.fn()}
+        />
+        <ConcentricRing
+          ring={{
+            ringIndex: 0,
+            innerRadius: 0,
+            outerRadius: 6,
+            baseY: 2.4,
+            topY: 3.6,
+            thickness: 1.2,
+            color: '#14b8a6',
+            orderLabel: '01',
+            shortLabel: 'Domain',
+            classCount: 4,
+            label: '01 Domain (4)',
+          }}
+          isHovered={true}
+          onHoverStart={vi.fn()}
+          onHoverEnd={vi.fn()}
+        />
+        <CityRoadsLayer
+          roads={[
+            {
+              id: 'road-1',
+              fromDistrictId: 'd1',
+              toDistrictId: 'd2',
+              fromLabel: 'orders',
+              toLabel: 'billing',
+              forwardCount: 3,
+              backwardCount: 1,
+              totalCount: 4,
+              width: 0.8,
+              points: [
+                [0, 0.04, 0],
+                [5, 0.04, 0],
+                [5, 0.04, 5],
+              ],
+            },
+          ]}
+          hoveredRoadId="road-1"
+          onHoverStart={vi.fn()}
+          onHoverEnd={vi.fn()}
+        />
+        <SkybridgeLayer
+          edges={[
+            {
+              key: 'A->B',
+              source: 'A',
+              target: 'B',
+              sourceLabel: 'A',
+              targetLabel: 'B',
+              from: [0, 3, 0],
+              to: [8, 5, 4],
+              direction: 'outgoing',
+              bidirectional: true,
+            },
+          ]}
+        />
+      </>,
+    )
+    expect(container.querySelectorAll('mesh').length).toBeGreaterThanOrEqual(4)
   })
 })

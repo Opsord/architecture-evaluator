@@ -1,0 +1,16 @@
+.git
+.github
+.impeccable
+.idea
+.vscode
+desktop
+frontend
+backend/target
+backend/.mvn/wrapper/*.jar
+analyzers/ts-extractor/node_modules
+analyzers/ts-extractor/dist
+**/node_modules
+**/dist
+**/coverage
+*.exe
+*.log

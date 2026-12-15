@@ -1,9 +1,18 @@
-import type { ProjectAnalysisDTO } from "../types/ProjectAnalysisInstance.ts";
+import type { ProjectAnalysisDTO, ProjectLanguage } from "../types/ProjectAnalysisInstance.ts";
+import type { GitMetadataDTO } from "../types/GitMetadata.ts";
 
 const DB_NAME = "archev-projects-db";
 const DB_VERSION = 1;
 const STORE_NAME = "projects";
 export const ACTIVE_PROJECT_STORAGE_KEY = "archev.activeProjectId";
+const SUBPROJECT_INDEX_PREFIX = "archev.subProjectIndex.";
+
+export interface SavedSubProjectMeta {
+    name: string;
+    rootPath?: string;
+    language?: ProjectLanguage;
+    classCount: number;
+}
 
 export interface SavedProjectMeta {
     id: string;
@@ -11,13 +20,53 @@ export interface SavedProjectMeta {
     classCount: number;
     savedAt: number;
     isSample?: boolean;
+    language?: ProjectLanguage;
+    gitMetadata?: GitMetadataDTO;
+    subProjects?: SavedSubProjectMeta[];
 }
 
 export interface SavedProjectRecord extends SavedProjectMeta {
     data: ProjectAnalysisDTO;
 }
 
+export function extractSubProjectsMeta(data: ProjectAnalysisDTO): SavedSubProjectMeta[] | undefined {
+    if (!data.subProjects || data.subProjects.length <= 1) {
+        return undefined;
+    }
+    return data.subProjects.map((sp) => ({
+        name: sp.projectName || sp.rootPath || "Subproject",
+        rootPath: sp.rootPath,
+        language: sp.language,
+        classCount: countSingleProjectClasses(sp),
+    }));
+}
+
+export function readLastSubProjectIndex(projectId: string): number {
+    try {
+        const raw = window.localStorage.getItem(`${SUBPROJECT_INDEX_PREFIX}${projectId}`);
+        const parsed = raw !== null ? Number.parseInt(raw, 10) : 0;
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    } catch {
+        return 0;
+    }
+}
+
+export function writeLastSubProjectIndex(projectId: string, index: number): void {
+    try {
+        window.localStorage.setItem(`${SUBPROJECT_INDEX_PREFIX}${projectId}`, String(Math.max(0, index)));
+    } catch {
+        // Ignore storage errors
+    }
+}
+
 export function countProjectClasses(data: ProjectAnalysisDTO): number {
+    if (data.subProjects && data.subProjects.length > 0) {
+        return data.subProjects.reduce((sum, sp) => sum + countSingleProjectClasses(sp), 0);
+    }
+    return countSingleProjectClasses(data);
+}
+
+function countSingleProjectClasses(data: ProjectAnalysisDTO): number {
     return (
         (data.controllers?.length ?? 0) +
         (data.services?.length ?? 0) +
@@ -61,12 +110,17 @@ export async function listSavedProjects(): Promise<SavedProjectMeta[]> {
             request.onsuccess = () => {
                 const records = (request.result as SavedProjectRecord[]) ?? [];
                 const metas: SavedProjectMeta[] = records
-                    .map(({ id, name, classCount, savedAt, isSample }) => ({
-                        id,
-                        name,
-                        classCount,
-                        savedAt,
-                        isSample,
+                    .map((record) => ({
+                        id: record.id,
+                        name: record.name,
+                        classCount: record.classCount,
+                        savedAt: record.savedAt,
+                        isSample: record.isSample,
+                        language: record.language ?? record.data?.language,
+                        gitMetadata: record.gitMetadata ?? record.data?.gitMetadata,
+                        subProjects:
+                            record.subProjects ??
+                            (record.data ? extractSubProjectsMeta(record.data) : undefined),
                     }))
                     .sort((a, b) => b.savedAt - a.savedAt);
                 resolve(metas);

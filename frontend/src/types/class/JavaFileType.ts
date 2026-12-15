@@ -6,6 +6,7 @@ export const JavaFileType = {
     ANNOTATION: "ANNOTATION",
     EXCEPTION: "EXCEPTION",
     ABSTRACT_CLASS: "ABSTRACT_CLASS",
+    MODULE: "MODULE",
     UNKNOWN: "UNKNOWN"
 } as const;
 

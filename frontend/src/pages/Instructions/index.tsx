@@ -83,7 +83,7 @@ const Instructions: React.FC = () => {
                 {activeTab === "views" && (
                     <div className="divide-y divide-swamp-100">
                         <div className="pb-5">
-                            <h2 className="text-lg font-bold text-swamp-950">4 Interactive 3D Views</h2>
+                            <h2 className="text-lg font-bold text-swamp-950">3 Interactive 3D Views</h2>
                             <p className="text-sm text-swamp-700 mt-1">
                                 Switch layouts from the top-center dock in the 3D Dashboard. Press{" "}
                                 <kbd className="font-mono px-1.5 py-0.5 rounded bg-swamp-100 text-swamp-900 text-xs font-semibold">
@@ -93,36 +93,26 @@ const Instructions: React.FC = () => {
                             </p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-swamp-100">
+                        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-swamp-100">
                             <div className="py-5 md:pr-6 space-y-1.5">
                                 <div className="font-mono text-[11px] font-semibold text-primary-dark">01 / LAYERS</div>
-                                <h3 className="text-sm font-bold text-swamp-950">Vertical Spring Boot Tiers</h3>
+                                <h3 className="text-sm font-bold text-swamp-950">Stacked 3D Spring Boot Floors</h3>
                                 <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
-                                    Stacks Controllers, Services, Repositories, Entities, Other, and Tests vertically to expose cross-layer shortcuts.
+                                    Stacks Controllers, Services, Repositories, Entities, Other, and Tests as 3D floors with module sub-platforms and reverse-layer violation detection.
+                                </p>
+                            </div>
+                            <div className="py-5 md:px-6 space-y-1.5">
+                                <div className="font-mono text-[11px] font-semibold text-primary-dark">02 / HEXAGONAL</div>
+                                <h3 className="text-sm font-bold text-swamp-950">3D Stepped Hexagonal Terraces</h3>
+                                <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
+                                    Places Domain at the elevated center surrounded by Application, Ports, and Adapters terraces. Labels each layer clearly and flags outward dependency violations in red.
                                 </p>
                             </div>
                             <div className="py-5 md:pl-6 space-y-1.5">
-                                <div className="font-mono text-[11px] font-semibold text-primary-dark">02 / FLOW</div>
-                                <h3 className="text-sm font-bold text-swamp-950">Left-to-Right Request Pipeline</h3>
-                                <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
-                                    Arranges tiers horizontally from entry points to persistence so dependency direction reads naturally left-to-right.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-swamp-100">
-                            <div className="py-5 md:pr-6 space-y-1.5">
                                 <div className="font-mono text-[11px] font-semibold text-primary-dark">03 / CODE CITY</div>
-                                <h3 className="text-sm font-bold text-swamp-950">Package Districts &amp; Size Skyscrapers</h3>
+                                <h3 className="text-sm font-bold text-swamp-950">Package Districts, Roads &amp; Skybridges</h3>
                                 <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
-                                    Maps Java packages as nested platforms and classes as buildings scaled by LOC, highlighting oversized modules.
-                                </p>
-                            </div>
-                            <div className="py-5 md:pl-6 space-y-1.5">
-                                <div className="font-mono text-[11px] font-semibold text-primary-dark">04 / HEXAGONAL</div>
-                                <h3 className="text-sm font-bold text-swamp-950">Concentric Rings &amp; Violations</h3>
-                                <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
-                                    Places Domain at the center surrounded by Application, Ports, and Adapters. Flags outward dependency violations in red and supports per-module filtering.
+                                    Maps Java packages as nested districts with orthogonal inter-district roads for macro coupling and elevated 3D skybridges when inspecting a selected class.
                                 </p>
                             </div>
                         </div>

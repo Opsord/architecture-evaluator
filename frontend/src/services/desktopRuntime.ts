@@ -20,6 +20,10 @@ export async function restartDesktopBackend(): Promise<DesktopBackendStatus> {
     return invoke<DesktopBackendStatus>('restart_backend')
 }
 
+export async function pickLocalProjectFolder(): Promise<string | null> {
+    return invoke<string | null>('pick_project_folder')
+}
+
 export async function waitForDesktopBackend(
     signal?: AbortSignal,
 ): Promise<{ url: string; token: string }> {

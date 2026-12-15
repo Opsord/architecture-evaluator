@@ -1,16 +1,24 @@
 import type { ProjectAnalysisDTO } from "../../../../../types/ProjectAnalysisInstance.ts";
 import type { ProcessedClassInstance } from "../../../../../types/ProcessedClassInstance.ts";
 import type { CompUnitVisual } from "../CompUnitsScene.tsx";
-import type { DistrictPlatformSpec, SceneLayoutResult } from "./types.ts";
+import type {
+    DistrictPlatformSpec,
+    DistrictRoadSpec,
+    LayoutOptions,
+    SceneLayoutResult,
+} from "./types.ts";
 import {
+    TOP_MODULE_SWATCHES,
     allocateUniqueId,
+    buildDependencyEdges,
     computeSceneBounds,
     disambiguateDisplayNames,
     extractRelativeModuleSegments,
-    findEffectiveModulePrefix,
     getAllUnits,
     getRawDisplayName,
     isTestUnit,
+    packRectangles,
+    resolveModuleScope,
     sanitizeSizeTuple,
 } from "./shared.ts";
 
@@ -19,14 +27,6 @@ interface PackageNode {
     fullPath: string;
     children: Map<string, PackageNode>;
     units: ProcessedClassInstance[];
-}
-
-interface PackedRect {
-    id: string;
-    width: number;
-    depth: number;
-    x: number;
-    z: number;
 }
 
 interface MeasuredNode {
@@ -52,26 +52,17 @@ interface MeasuredNode {
 
 const BUILDING_GAP = 0.9;
 const DISTRICT_GAP = 1.6;
+const TOP_DISTRICT_GAP = 3.4;
 const DISTRICT_PADDING = 1.35;
 const FRONT_LABEL_STRIP = 1.35;
 const PLATFORM_THICKNESS = 0.45;
 const MAX_PLATFORM_DEPTH = 3;
+const ROAD_Y = 0.04;
 
 const DISTRICT_COLORS = [
     "#cbd5e1", // depth 0: top-level module
     "#94a3b8", // depth 1: submodule
     "#64748b", // depth 2: subpackage
-];
-
-const TOP_MODULE_SWATCHES = [
-    "#bae6fd", // sky-200
-    "#99f6e4", // teal-200
-    "#c7d2fe", // indigo-200
-    "#fde68a", // amber-200
-    "#fbcfe8", // pink-200
-    "#ddd6fe", // violet-200
-    "#a7f3d0", // emerald-200
-    "#cbd5e1", // slate-300
 ];
 
 function getBuildingSize(unit: ProcessedClassInstance): [number, number, number] {
@@ -130,10 +121,6 @@ function clampTreeDepth(node: PackageNode, currentDepth: number): PackageNode {
     return { ...node, children: clampedChildren };
 }
 
-/**
- * Compacts single-child chains with no direct units (e.g. a -> b -> c becomes "a.b.c")
- * so empty intermediate platforms are not stacked needlessly.
- */
 function compactTree(node: PackageNode): PackageNode {
     const compactedChildren = new Map<string, PackageNode>();
     for (const child of node.children.values()) {
@@ -150,59 +137,6 @@ function compactTree(node: PackageNode): PackageNode {
         compactedChildren.set(current.name, current);
     }
     return { ...node, children: compactedChildren };
-}
-
-/**
- * Shelf-packs a list of rectangles into a compact near-square bounding box with zero overlaps.
- */
-function packRectangles(
-    items: { id: string; width: number; depth: number }[],
-    gap: number,
-): { rects: PackedRect[]; width: number; depth: number } {
-    if (items.length === 0) {
-        return { rects: [], width: 0, depth: 0 };
-    }
-
-    const sorted = [...items].sort((a, b) => b.depth - a.depth || b.width - a.width);
-    const totalArea = sorted.reduce(
-        (sum, item) => sum + (item.width + gap) * (item.depth + gap),
-        0,
-    );
-    const maxItemWidth = Math.max(...sorted.map((item) => item.width));
-    const targetRowWidth = Math.max(maxItemWidth, Math.sqrt(totalArea) * 1.15);
-
-    const rects: PackedRect[] = [];
-    let cursorX = 0;
-    let cursorZ = 0;
-    let rowDepth = 0;
-    let maxRowWidth = 0;
-
-    for (const item of sorted) {
-        if (cursorX > 0 && cursorX + item.width > targetRowWidth) {
-            maxRowWidth = Math.max(maxRowWidth, cursorX - gap);
-            cursorX = 0;
-            cursorZ += rowDepth + gap;
-            rowDepth = 0;
-        }
-        rects.push({
-            id: item.id,
-            width: item.width,
-            depth: item.depth,
-            x: cursorX,
-            z: cursorZ,
-        });
-        cursorX += item.width + gap;
-        rowDepth = Math.max(rowDepth, item.depth);
-    }
-
-    maxRowWidth = Math.max(maxRowWidth, cursorX - gap);
-    const totalDepth = cursorZ + rowDepth;
-
-    return {
-        rects,
-        width: Math.max(0, maxRowWidth),
-        depth: Math.max(0, totalDepth),
-    };
 }
 
 function layoutDirectBuildings(units: ProcessedClassInstance[]): MeasuredNode["directBlock"] {
@@ -294,7 +228,8 @@ function measureNode(node: PackageNode, depthLevel: number): MeasuredNode {
         });
     }
 
-    const packed = packRectangles(packInputs, DISTRICT_GAP);
+    const gap = depthLevel === -1 ? TOP_DISTRICT_GAP : DISTRICT_GAP;
+    const packed = packRectangles(packInputs, gap);
     const rectById = new Map(packed.rects.map((r) => [r.id, r]));
 
     const childLayouts = measuredChildren.map((measured, idx) => {
@@ -321,16 +256,151 @@ function measureNode(node: PackageNode, depthLevel: number): MeasuredNode {
     };
 }
 
-export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLayoutResult {
+/**
+ * Computes an orthogonal Manhattan polyline on the ground plane (y = ROAD_Y) connecting the
+ * facing borders of two top-level district platforms through the inter-district corridor.
+ */
+function buildOrthogonalRoadPoints(
+    a: DistrictPlatformSpec,
+    b: DistrictPlatformSpec,
+    laneOffset: number,
+): [number, number, number][] {
+    const ax = a.position[0];
+    const az = a.position[2];
+    const ahw = a.size[0] / 2;
+    const ahd = a.size[2] / 2;
+
+    const bx = b.position[0];
+    const bz = b.position[2];
+    const bhw = b.size[0] / 2;
+    const bhd = b.size[2] / 2;
+
+    const dx = bx - ax;
+    const dz = bz - az;
+
+    if (Math.abs(dx) >= Math.abs(dz)) {
+        const dirX = dx >= 0 ? 1 : -1;
+        const startX = ax + dirX * ahw;
+        const endX = bx - dirX * bhw;
+        const startZ = az + laneOffset;
+        const endZ = bz + laneOffset;
+        const midX = (startX + endX) / 2 + laneOffset * 0.6;
+
+        if (Math.abs(startZ - endZ) < 0.2) {
+            return [
+                [startX, ROAD_Y, startZ],
+                [endX, ROAD_Y, endZ],
+            ];
+        }
+        return [
+            [startX, ROAD_Y, startZ],
+            [midX, ROAD_Y, startZ],
+            [midX, ROAD_Y, endZ],
+            [endX, ROAD_Y, endZ],
+        ];
+    }
+
+    const dirZ = dz >= 0 ? 1 : -1;
+    const startZ = az + dirZ * ahd;
+    const endZ = bz - dirZ * bhd;
+    const startX = ax + laneOffset;
+    const endX = bx + laneOffset;
+    const midZ = (startZ + endZ) / 2 + laneOffset * 0.6;
+
+    if (Math.abs(startX - endX) < 0.2) {
+        return [
+            [startX, ROAD_Y, startZ],
+            [endX, ROAD_Y, endZ],
+        ];
+    }
+    return [
+        [startX, ROAD_Y, startZ],
+        [startX, ROAD_Y, midZ],
+        [endX, ROAD_Y, midZ],
+        [endX, ROAD_Y, endZ],
+    ];
+}
+
+function buildDistrictRoads(
+    cubes: CompUnitVisual[],
+    classPosMap: Record<string, [number, number, number]>,
+    topDistrictByCubeId: Map<string, DistrictPlatformSpec>,
+): DistrictRoadSpec[] {
+    const edges = buildDependencyEdges(cubes, classPosMap);
+    const pairStats = new Map<
+        string,
+        {
+            a: DistrictPlatformSpec;
+            b: DistrictPlatformSpec;
+            forwardCount: number;
+            backwardCount: number;
+        }
+    >();
+
+    for (const edge of edges) {
+        const srcDistrict = topDistrictByCubeId.get(edge.source);
+        const tgtDistrict = topDistrictByCubeId.get(edge.target);
+        if (!srcDistrict || !tgtDistrict || srcDistrict.id === tgtDistrict.id) {
+            continue;
+        }
+        const ordered = srcDistrict.id < tgtDistrict.id;
+        const a = ordered ? srcDistrict : tgtDistrict;
+        const b = ordered ? tgtDistrict : srcDistrict;
+        const pairKey = `${a.id}::${b.id}`;
+        let entry = pairStats.get(pairKey);
+        if (!entry) {
+            entry = { a, b, forwardCount: 0, backwardCount: 0 };
+            pairStats.set(pairKey, entry);
+        }
+        // edge.target depends on edge.source
+        if (ordered) {
+            entry.backwardCount++;
+        } else {
+            entry.forwardCount++;
+        }
+    }
+
+    const sortedPairs = Array.from(pairStats.values()).sort(
+        (x, y) => y.forwardCount + y.backwardCount - (x.forwardCount + x.backwardCount),
+    );
+
+    return sortedPairs.map((entry, idx) => {
+        const totalCount = entry.forwardCount + entry.backwardCount;
+        const laneIndex = (idx % 5) - 2;
+        const laneOffset = laneIndex * 0.45;
+        const width = Math.min(1.4, 0.34 + Math.log2(totalCount + 1) * 0.22);
+        return {
+            id: `road-${entry.a.id}-${entry.b.id}`,
+            fromDistrictId: entry.a.id,
+            toDistrictId: entry.b.id,
+            fromLabel: entry.a.label,
+            toLabel: entry.b.label,
+            forwardCount: entry.forwardCount,
+            backwardCount: entry.backwardCount,
+            totalCount,
+            width,
+            points: buildOrthogonalRoadPoints(entry.a, entry.b, laneOffset),
+        };
+    });
+}
+
+export function computeCodeCityLayout(
+    projectData: ProjectAnalysisDTO,
+    options?: LayoutOptions,
+): SceneLayoutResult {
     const testUnitSet = new Set(projectData.testClasses || []);
     const allUnits = getAllUnits(projectData);
-    const nonTestUnits = allUnits.filter((u) => !isTestUnit(u, testUnitSet));
-    const testUnits = allUnits.filter((u) => isTestUnit(u, testUnitSet));
+    const { prefixInfo, availableModules, activeModuleFilter, scopedUnits } = resolveModuleScope(
+        allUnits,
+        testUnitSet,
+        options?.moduleFilter,
+    );
 
-    const prefixInfo = findEffectiveModulePrefix(nonTestUnits);
+    const nonTestUnits = scopedUnits.filter((u) => !isTestUnit(u, testUnitSet));
+    const testUnits = scopedUnits.filter((u) => isTestUnit(u, testUnitSet));
 
     const root: PackageNode = {
-        name: projectData.projectName || "project",
+        name: activeModuleFilter || projectData.projectName || "project",
         fullPath: "",
         children: new Map(),
         units: [],
@@ -338,7 +408,9 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
 
     for (const unit of nonTestUnits) {
         const relSegments = extractRelativeModuleSegments(unit, prefixInfo);
-        insertIntoTree(root, relSegments, unit);
+        const segments =
+            activeModuleFilter && relSegments.length > 1 ? relSegments.slice(1) : relSegments;
+        insertIntoTree(root, segments, unit);
     }
 
     if (testUnits.length > 0) {
@@ -357,13 +429,15 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
     const rows: CompUnitVisual[][] = [];
     const rawNameCounts = new Map<string, number>();
     const usedIds = new Set<string>();
-    const legendLabels: { label: string; color?: string }[] = [];
+    const legendLabels: { key?: string; label: string; color?: string }[] = [];
+    const topDistrictByCubeId = new Map<string, DistrictPlatformSpec>();
 
-    // Center the entire city around (0, 0, 0) in XZ
     const rootOffsetX = -measuredRoot.width / 2;
     const rootOffsetZ = -measuredRoot.depth / 2;
 
-    const projectLabel = projectData.projectName || "Project";
+    const projectLabel = activeModuleFilter
+        ? `${projectData.projectName || "Project"} / ${activeModuleFilter}`
+        : projectData.projectName || "Project";
 
     const emitMeasured = (
         measured: MeasuredNode,
@@ -373,6 +447,7 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
         rowIdx: number,
         parentBreadcrumb: string[],
         topColor?: string,
+        currentTopDistrict?: DistrictPlatformSpec,
     ) => {
         const isDistrict = measured.depthLevel >= 0;
         const padding = measured.depthLevel === 0 ? DISTRICT_PADDING * 1.15 : DISTRICT_PADDING;
@@ -381,12 +456,14 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
             ? [...parentBreadcrumb, measured.node.name]
             : parentBreadcrumb;
 
+        let activeTopDistrict = currentTopDistrict;
+
         if (isDistrict) {
             const color =
                 measured.depthLevel === 0 && topColor
                     ? topColor
                     : DISTRICT_COLORS[Math.min(measured.depthLevel, DISTRICT_COLORS.length - 1)];
-            platforms.push({
+            const platformSpec: DistrictPlatformSpec = {
                 id: `district-${measured.node.fullPath || measured.node.name}-${platforms.length}`,
                 label: measured.node.name,
                 breadcrumb: currentBreadcrumb,
@@ -399,7 +476,11 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
                 ],
                 size: sanitizeSizeTuple([measured.width, PLATFORM_THICKNESS, measured.depth]),
                 color,
-            });
+            };
+            platforms.push(platformSpec);
+            if (measured.depthLevel === 0) {
+                activeTopDistrict = platformSpec;
+            }
         }
 
         const contentOriginX = originX + padding;
@@ -438,6 +519,9 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
                 cubes.push(cubeInfo);
                 rows[rowIdx].push(cubeInfo);
                 classPosMap[id] = position;
+                if (activeTopDistrict) {
+                    topDistrictByCubeId.set(id, activeTopDistrict);
+                }
             });
         }
 
@@ -463,11 +547,11 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
                 assignedRowIdx,
                 currentBreadcrumb,
                 districtAccent,
+                activeTopDistrict,
             );
         });
     };
 
-    // Base city ground slab under all top-level districts
     platforms.push({
         id: "city-base",
         label: projectLabel,
@@ -489,7 +573,6 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
     );
 
     const compactRows = rows.filter((r) => Array.isArray(r) && r.length > 0);
-    // Re-index cube.rowIdx to match compactRows indices
     compactRows.forEach((rowCubes, idx) => {
         for (const cube of rowCubes) {
             cube.rowIdx = idx;
@@ -498,13 +581,18 @@ export function computeCodeCityLayout(projectData: ProjectAnalysisDTO): SceneLay
 
     disambiguateDisplayNames(cubes, rawNameCounts);
 
+    const districtRoads = buildDistrictRoads(cubes, classPosMap, topDistrictByCubeId);
+
     return {
         cubes,
         classPosMap,
-        boxes: [],
+        floors: [],
         rings: [],
         platforms,
+        districtRoads,
+        availableModules,
         ringByCubeId: {},
+        layerByCubeId: {},
         rows: compactRows,
         bounds: computeSceneBounds(cubes, [], [], platforms),
         cameraPreset: "isometric",

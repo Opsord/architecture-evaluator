@@ -18,7 +18,7 @@ interface LayoutModeSwitcherProps {
     onResetCamera: () => void;
 }
 
-const LINE_OPTIONS: { value: LineVisibilityMode; label: string; title: string; concentricOnly?: boolean }[] = [
+const LINE_OPTIONS: { value: LineVisibilityMode; label: string; title: string; violationsOnly?: boolean }[] = [
     {
         value: "auto",
         label: "Auto",
@@ -32,8 +32,8 @@ const LINE_OPTIONS: { value: LineVisibilityMode; label: string; title: string; c
     {
         value: "violations",
         label: "Violations",
-        title: "Show only outward dependency violations until a class is selected",
-        concentricOnly: true,
+        title: "Show only architectural dependency violations until a class is selected",
+        violationsOnly: true,
     },
     {
         value: "focus",
@@ -59,10 +59,9 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
     const popoverRef = useRef<HTMLDivElement | null>(null);
 
     const visibleLineOptions = LINE_OPTIONS.filter(
-        (opt) => !opt.concentricOnly || mode === "concentric",
+        (opt) => !opt.violationsOnly || mode === "concentric" || mode === "layers",
     );
-    const showModuleFilter =
-        mode === "concentric" && availableModules.length >= 2 && !!onSelectedModuleChange;
+    const showModuleFilter = availableModules.length >= 2 && !!onSelectedModuleChange;
 
     const hasCustomDisplayOptions =
         lineVisibility !== "auto" || !!selectedModule || !vibrationEnabled;
@@ -210,18 +209,18 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                             </label>
                         </div>
 
-                        {/* Hexagonal module filter */}
+                        {/* Module filter */}
                         {showModuleFilter && (
                             <div className="pt-2 border-t border-swamp-100">
                                 <label
-                                    htmlFor="hexagonal-module-filter"
+                                    htmlFor="scene-module-filter"
                                     className="block text-[11px] font-semibold uppercase tracking-wider text-swamp-700 mb-1.5"
                                 >
-                                    Hexagonal Module
+                                    Module Filter
                                 </label>
                                 <select
-                                    id="hexagonal-module-filter"
-                                    aria-label="Filter hexagonal view by module"
+                                    id="scene-module-filter"
+                                    aria-label="Filter 3D view by module"
                                     value={selectedModule ?? ""}
                                     onChange={(e) => onSelectedModuleChange(e.target.value || null)}
                                     className="w-full rounded-xl border border-bright-turquoise-200 bg-white px-2.5 py-1.5 text-xs font-medium text-swamp-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 cursor-pointer"

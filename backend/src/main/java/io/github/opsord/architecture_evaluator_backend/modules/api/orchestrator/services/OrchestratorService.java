@@ -1,258 +1,218 @@
 package io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services;
 
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.GitMetadataDTO;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
-import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.ClassInstance;
-import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.parts.LayerAnnotation;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.file_instance.FileInstance;
-import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.class_instance.ClassVisitor;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.file_instance.FileInstanceService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.FileAnalysisService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
-import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.gradle.GradleFileInstance;
-import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.pom.PomFileInstance;
+import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.DetectedProject;
+import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.instances.ProjectLanguage;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.GradleScannerService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.PomScannerService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.ScannerService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services.SrcScannerService;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 public class OrchestratorService {
 
     private static final Logger logger = LoggerFactory.getLogger(OrchestratorService.class);
 
     private final ScannerService scannerService;
-    private final PomScannerService pomScannerService;
-    private final GradleScannerService gradleScannerService;
-    private final SrcScannerService srcScannerService;
-    private final FileAnalysisService analysisService;
-    private final FileInstanceService fileInstanceService;
-    private final ArchitecturalSignalsService architecturalSignalsService;
+    private final List<LanguageAnalyzer> languageAnalyzers;
+    private final JavaSpringAnalyzer javaSpringAnalyzer;
+    private final GitMetadataService gitMetadataService;
+
+    @Autowired
+    public OrchestratorService(
+            ScannerService scannerService,
+            List<LanguageAnalyzer> languageAnalyzers,
+            JavaSpringAnalyzer javaSpringAnalyzer,
+            GitMetadataService gitMetadataService) {
+        this.scannerService = scannerService;
+        this.languageAnalyzers = languageAnalyzers;
+        this.javaSpringAnalyzer = javaSpringAnalyzer;
+        this.gitMetadataService = gitMetadataService;
+    }
+
+    /**
+     * Backwards-compatible constructor for existing Java-only unit and integration tests.
+     */
+    public OrchestratorService(
+            ScannerService scannerService,
+            PomScannerService pomScannerService,
+            GradleScannerService gradleScannerService,
+            SrcScannerService srcScannerService,
+            FileAnalysisService analysisService,
+            FileInstanceService fileInstanceService,
+            ArchitecturalSignalsService architecturalSignalsService) {
+        JavaSpringAnalyzer javaAnalyzer = new JavaSpringAnalyzer(
+                pomScannerService,
+                gradleScannerService,
+                srcScannerService,
+                analysisService,
+                fileInstanceService,
+                architecturalSignalsService);
+        this.scannerService = scannerService;
+        this.javaSpringAnalyzer = javaAnalyzer;
+        this.languageAnalyzers = List.of(javaAnalyzer);
+        this.gitMetadataService = new GitMetadataService();
+    }
 
     public ProjectAnalysisInstance orchestrateProjectAnalysis(String projectPath) throws IOException {
+        return orchestrateProjectAnalysis(projectPath, null);
+    }
+
+    public ProjectAnalysisInstance orchestrateProjectAnalysis(
+            String projectPath,
+            GitMetadataDTO externalGitMetadata) throws IOException {
         logger.info("Starting orchestration for project");
 
-        File projectRoot = scannerService.findProjectRoot(new File(projectPath));
-        if (projectRoot == null) {
-            logger.warn("Project root not found");
-            throw new IOException("Project root not found");
+        File rootDir = new File(projectPath);
+        List<DetectedProject> detectedProjects = scannerService.detectProjects(rootDir);
+        if (detectedProjects == null || detectedProjects.isEmpty()) {
+            // Backwards-compatible fallback for tests or custom layouts
+            File fallbackRoot = scannerService.findProjectRoot(rootDir);
+            if (fallbackRoot == null) {
+                logger.warn("Project root not found");
+                throw new IOException("Project root not found");
+            }
+            detectedProjects = List.of(new DetectedProject(fallbackRoot, ".", ProjectLanguage.JAVA));
         }
 
-        List<File> srcFiles = srcScannerService.scanSrcFolder(new File(projectRoot, "src"));
-        List<FileInstance> fileInstances = srcScannerService.parseJavaFiles(srcFiles, projectRoot);
-        if (fileInstances.isEmpty()) {
-            logger.warn("No Java files found in the project");
-            throw new IOException("No Java files found in the project");
-        }
+        GitMetadataDTO resolvedGitMetadata = externalGitMetadata != null
+                ? externalGitMetadata
+                : gitMetadataService.extractFromDirectory(rootDir, "LOCAL").orElse(null);
 
-        List<FileInstance> fileInstancesWithoutTests = fileInstances.stream()
-                .filter(fi -> fi.getClasses() != null && !fi.getClasses().isEmpty() && fi.getClasses().stream()
-                        .noneMatch(cls -> cls.getLayerAnnotation() == LayerAnnotation.TESTING))
-                .toList();
-
-        Optional<PomFileInstance> pomFileInstance = pomScannerService.scanPomFile(projectRoot);
-        Optional<GradleFileInstance> gradleFileInstance = gradleScannerService.scanGradleFile(projectRoot);
-
-        populateClassDependencies(fileInstancesWithoutTests);
-
-        List<ProcessedClassInstance> processedClasses = analyzeCompilationUnits(
-                fileInstances,
-                pomFileInstance,
-                gradleFileInstance);
-        architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
-
-        ProjectAnalysisInstance projectAnalysisInstance = organizeProjectAnalysis(processedClasses);
-        projectAnalysisInstance.setProjectName(projectRoot.getName());
-        pomFileInstance.ifPresent(projectAnalysisInstance::setPomFile);
-        gradleFileInstance.ifPresent(projectAnalysisInstance::setGradleFile);
-
-        logger.info("Orchestration completed for project at path: {}", projectRoot.getAbsolutePath());
-        return projectAnalysisInstance;
-    }
-
-    private String determineInternalBasePackage(
-            Optional<PomFileInstance> pomFileInstance,
-            Optional<GradleFileInstance> gradleFileInstance,
-            List<FileInstance> projectCompUnits) {
-        if (pomFileInstance != null && pomFileInstance.isPresent()) {
-            String groupId = pomFileInstance.get().getGroupId();
-            if (groupId != null && !groupId.isBlank()) {
-                return groupId;
+        List<ProjectAnalysisInstance> analyzedProjects = new ArrayList<>();
+        IOException lastError = null;
+        for (DetectedProject detected : detectedProjects) {
+            Optional<LanguageAnalyzer> analyzer = findAnalyzer(detected.language());
+            if (analyzer.isEmpty()) {
+                logger.warn("No analyzer registered for language {}", detected.language());
+                continue;
+            }
+            try {
+                ProjectAnalysisInstance result = analyzer.get().analyze(detected);
+                if (resolvedGitMetadata != null) {
+                    result.setGitMetadata(resolvedGitMetadata);
+                }
+                analyzedProjects.add(result);
+            } catch (IOException e) {
+                logger.warn("Skipping subproject {} ({}) due to analysis error: {}",
+                        detected.relativePath(), detected.language(), e.getMessage());
+                lastError = e;
             }
         }
-        if (gradleFileInstance != null && gradleFileInstance.isPresent()) {
-            String group = gradleFileInstance.get().getGroup();
-            if (group != null && !group.isBlank()) {
-                return group;
+
+        if (analyzedProjects.isEmpty()) {
+            if (lastError != null) {
+                throw lastError;
             }
+            throw new IOException("No supported source files found in the project");
         }
-        return inferCommonBasePackage(projectCompUnits);
+
+        ProjectAnalysisInstance primary = analyzedProjects.get(0);
+        if (analyzedProjects.size() > 1) {
+            List<ProjectAnalysisInstance> subProjectList = new ArrayList<>(analyzedProjects.size());
+            subProjectList.add(shallowCopyWithoutSubProjects(primary));
+            for (int i = 1; i < analyzedProjects.size(); i++) {
+                subProjectList.add(analyzedProjects.get(i));
+            }
+            String workspaceName = resolveWorkspaceName(rootDir, resolvedGitMetadata, primary.getProjectName());
+            primary.setProjectName(workspaceName);
+            primary.setSubProjects(subProjectList);
+        }
+
+        logger.info("Orchestration completed for {} project(s) under: {}", analyzedProjects.size(), rootDir.getAbsolutePath());
+        return primary;
     }
 
-    private String inferCommonBasePackage(List<FileInstance> projectCompUnits) {
-        if (projectCompUnits == null || projectCompUnits.isEmpty()) {
-            return null;
-        }
-        List<String[]> validPackages = projectCompUnits.stream()
-                .map(FileInstance::getPackageName)
-                .filter(pkg -> pkg != null && !pkg.isBlank() && !"default".equals(pkg))
-                .distinct()
-                .map(pkg -> pkg.split("\\."))
-                .toList();
-        if (validPackages.isEmpty()) {
-            return null;
-        }
-        String[] first = validPackages.get(0);
-        int commonLen = first.length;
-        for (int i = 1; i < validPackages.size(); i++) {
-            String[] current = validPackages.get(i);
-            int max = Math.min(commonLen, current.length);
-            int matched = 0;
-            while (matched < max && first[matched].equals(current[matched])) {
-                matched++;
+    private String resolveWorkspaceName(File rootDir, GitMetadataDTO gitMetadata, String fallbackName) {
+        if (gitMetadata != null && gitMetadata.getRepositoryUrl() != null && !gitMetadata.getRepositoryUrl().isBlank()) {
+            String url = gitMetadata.getRepositoryUrl().trim();
+            if (url.endsWith("/")) {
+                url = url.substring(0, url.length() - 1);
             }
-            commonLen = matched;
+            if (url.endsWith(".git")) {
+                url = url.substring(0, url.length() - 4);
+            }
+            int slash = Math.max(url.lastIndexOf('/'), url.lastIndexOf(':'));
+            if (slash >= 0 && slash + 1 < url.length()) {
+                String repoName = url.substring(slash + 1).trim();
+                if (!repoName.isBlank()) {
+                    return repoName;
+                }
+            }
         }
-        if (commonLen < 2) {
-            return null;
+        if (rootDir != null) {
+            String dirName = rootDir.getName();
+            if ("extracted".equals(dirName)) {
+                File[] children = rootDir.listFiles(File::isDirectory);
+                if (children != null && children.length == 1) {
+                    String childName = children[0].getName();
+                    if (childName.endsWith("-main")) {
+                        childName = childName.substring(0, childName.length() - 5);
+                    } else if (childName.endsWith("-master")) {
+                        childName = childName.substring(0, childName.length() - 7);
+                    }
+                    if (!childName.isBlank()) {
+                        return childName;
+                    }
+                }
+            } else if (!dirName.isBlank()) {
+                return dirName;
+            }
         }
-        return String.join(".", java.util.Arrays.copyOf(first, commonLen));
+        return fallbackName;
     }
 
-    private List<ProcessedClassInstance> analyzeCompilationUnits(
-            List<FileInstance> projectCompUnits,
-            Optional<PomFileInstance> pomFileInstance,
-            Optional<GradleFileInstance> gradleFileInstance) {
-        String internalBasePackage = determineInternalBasePackage(pomFileInstance, gradleFileInstance, projectCompUnits);
+    private ProjectAnalysisInstance shallowCopyWithoutSubProjects(ProjectAnalysisInstance source) {
+        ProjectAnalysisInstance copy = new ProjectAnalysisInstance();
+        copy.setProjectName(source.getProjectName());
+        copy.setLanguage(source.getLanguage());
+        copy.setRootPath(source.getRootPath());
+        copy.setEntities(source.getEntities());
+        copy.setDocuments(source.getDocuments());
+        copy.setRepositories(source.getRepositories());
+        copy.setServices(source.getServices());
+        copy.setControllers(source.getControllers());
+        copy.setTestClasses(source.getTestClasses());
+        copy.setOtherClasses(source.getOtherClasses());
+        copy.setPomFile(source.getPomFile());
+        copy.setGradleFile(source.getGradleFile());
+        copy.setPackageJsonFile(source.getPackageJsonFile());
+        copy.setGitMetadata(source.getGitMetadata());
+        return copy;
+    }
 
-        return projectCompUnits.stream()
-                .flatMap(compilationUnit -> analysisService.analyseFileInstance(
-                        compilationUnit,
-                        internalBasePackage,
-                        pomFileInstance,
-                        gradleFileInstance).stream())
-                .toList();
+    private Optional<LanguageAnalyzer> findAnalyzer(ProjectLanguage language) {
+        if (languageAnalyzers == null) {
+            return Optional.empty();
+        }
+        return languageAnalyzers.stream()
+                .filter(a -> a.supports(language))
+                .findFirst();
     }
 
     public ProjectAnalysisInstance organizeProjectAnalysis(List<ProcessedClassInstance> processedClasses) {
-        ProjectAnalysisInstance projectAnalysisInstance = new ProjectAnalysisInstance();
-        projectAnalysisInstance.setEntities(filterByLayerAnnotation(processedClasses, LayerAnnotation.ENTITY));
-        projectAnalysisInstance.setDocuments(filterByLayerAnnotation(processedClasses, LayerAnnotation.DOCUMENT));
-        projectAnalysisInstance.setRepositories(filterByLayerAnnotation(processedClasses, LayerAnnotation.REPOSITORY));
-        projectAnalysisInstance.setServices(filterByLayerAnnotation(processedClasses, LayerAnnotation.SERVICE));
-        projectAnalysisInstance.setControllers(filterByLayerAnnotation(processedClasses, LayerAnnotation.CONTROLLER));
-        projectAnalysisInstance.setTestClasses(filterByLayerAnnotation(processedClasses, LayerAnnotation.TESTING));
-        List<ProcessedClassInstance> otherClasses = processedClasses.stream()
-                .filter(pci -> pci.getClassInstance().getLayerAnnotation() == LayerAnnotation.OTHER
-                        || pci.getClassInstance().getLayerAnnotation() == LayerAnnotation.UNKNOWN)
-                .toList();
-        projectAnalysisInstance.setOtherClasses(otherClasses);
-
-        return projectAnalysisInstance;
-    }
-
-    private List<ProcessedClassInstance> filterByLayerAnnotation(
-            List<ProcessedClassInstance> classes,
-            LayerAnnotation layerAnnotation) {
-        return classes.stream()
-                .filter(pci -> pci.getClassInstance().getLayerAnnotation() == layerAnnotation)
-                .toList();
+        return ProjectAnalysisOrganizer.organize(processedClasses);
     }
 
     public void populateClassDependencies(List<FileInstance> allFiles) {
-        if (allFiles == null || allFiles.isEmpty()) {
-            return;
-        }
-
-        Set<String> projectFqns = new LinkedHashSet<>();
-        Map<String, String> ownerTopLevelFqnByNestedFqn = new HashMap<>();
-
-        for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
-                String clsFqn = resolveClassFqn(cls, file);
-                if (clsFqn != null) {
-                    projectFqns.add(clsFqn);
-                    registerNestedClasses(cls.getInnerClasses(), clsFqn, ownerTopLevelFqnByNestedFqn);
-                }
-            }
-        }
-
-        Map<String, Set<String>> dependentsByFqn = new HashMap<>();
-        for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
-                String clsFqn = resolveClassFqn(cls, file);
-                List<String> dependencies = fileInstanceService.getDependentClassFqns(
-                        cls, file, projectFqns, ownerTopLevelFqnByNestedFqn);
-                cls.setClassDependencies(dependencies);
-
-                if (dependencies != null && clsFqn != null) {
-                    for (String dependencyFqn : dependencies) {
-                        dependentsByFqn.computeIfAbsent(dependencyFqn, ignored -> new LinkedHashSet<>()).add(clsFqn);
-                    }
-                }
-            }
-        }
-
-        for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
-                String clsFqn = resolveClassFqn(cls, file);
-                Set<String> dependents = clsFqn != null ? dependentsByFqn.get(clsFqn) : null;
-                cls.setDependentClasses(dependents != null ? new ArrayList<>(dependents) : List.of());
-            }
-        }
-    }
-
-    private String resolveClassFqn(ClassInstance cls, FileInstance file) {
-        if (cls == null) {
-            return null;
-        }
-        if (cls.getQualifiedName() != null && !cls.getQualifiedName().isBlank()) {
-            return cls.getQualifiedName();
-        }
-        String pkg = file != null ? file.getPackageName() : cls.getPackageName();
-        return ClassVisitor.buildQualifiedName(pkg, cls.getName());
-    }
-
-    private void registerNestedClasses(
-            List<ClassInstance> nestedClasses,
-            String ownerTopLevelFqn,
-            Map<String, String> ownerTopLevelFqnByNestedFqn) {
-        if (nestedClasses == null) {
-            return;
-        }
-        for (ClassInstance nested : nestedClasses) {
-            if (nested == null) {
-                continue;
-            }
-            String nestedFqn = nested.getQualifiedName();
-            if (nestedFqn != null && !nestedFqn.isBlank()) {
-                ownerTopLevelFqnByNestedFqn.put(nestedFqn, ownerTopLevelFqn);
-            }
-            registerNestedClasses(nested.getInnerClasses(), ownerTopLevelFqn, ownerTopLevelFqnByNestedFqn);
+        if (javaSpringAnalyzer != null) {
+            javaSpringAnalyzer.populateClassDependencies(allFiles);
         }
     }
 }

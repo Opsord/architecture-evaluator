@@ -2,8 +2,8 @@ services:
   # Backend service (Spring Boot)
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: architecture-evaluator-backend
     expose:
       - "8080"

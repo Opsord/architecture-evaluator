@@ -75,4 +75,36 @@ if (-not (Test-Path $JavaExe)) {
     throw "Expected java.exe not found at $JavaExe"
 }
 
+$ExtractorDir = Join-Path $RepoRoot "analyzers\ts-extractor"
+$AnalyzersOutDir = Join-Path $ResourcesDir "analyzers"
+if (-not (Test-Path (Join-Path $ExtractorDir "package.json"))) {
+    throw "Expected ts-extractor package.json not found at $ExtractorDir"
+}
+
+Write-Host "[prepare-backend] Building standalone Node SEA TypeScript extractor..."
+Push-Location $ExtractorDir
+try {
+    & pnpm install
+    if ($LASTEXITCODE -ne 0) {
+        throw "ts-extractor pnpm install failed with exit code $LASTEXITCODE"
+    }
+    & pnpm run build:sea
+    if ($LASTEXITCODE -ne 0) {
+        throw "ts-extractor Node SEA build failed with exit code $LASTEXITCODE"
+    }
+}
+finally {
+    Pop-Location
+}
+$SeaExe = Join-Path $ExtractorDir "dist\ts-extractor.exe"
+if (-not (Test-Path $SeaExe)) {
+    throw "Expected standalone extractor not found at $SeaExe"
+}
+if (Test-Path $AnalyzersOutDir) {
+    Remove-Item -Path $AnalyzersOutDir -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $AnalyzersOutDir | Out-Null
+Copy-Item -Path $SeaExe -Destination (Join-Path $AnalyzersOutDir "ts-extractor.exe") -Force
+Write-Host "[prepare-backend] Copied ts-extractor.exe -> $AnalyzersOutDir\ts-extractor.exe"
+
 Write-Host "[prepare-backend] Done. Resources ready in $ResourcesDir"

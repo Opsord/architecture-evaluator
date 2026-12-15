@@ -4,6 +4,8 @@ import {
     FiBarChart2,
     FiBox,
     FiChevronDown,
+    FiGitBranch,
+    FiGitCommit,
     FiPlus,
     FiTerminal,
     FiTrash2,
@@ -11,9 +13,18 @@ import {
 import { IS_DEMO_MODE, REPO_URL } from "../../config/demo";
 import { useNavigation } from "../../context/NavigationContext";
 import { useProjectContext } from "../../context/ProjectContext";
+import type { ProjectLanguage } from "../../types/ProjectAnalysisInstance";
 import UploadForm from "./components/UploadForm";
+import FolderForm from "./components/FolderForm";
 import GitHubForm from "./components/GitHubForm";
 import OptionSelector from "./components/OptionSelector";
+import type { ProjectSourceOption } from "./components/OptionSelector";
+
+const LANGUAGE_BADGE: Record<ProjectLanguage, string> = {
+    JAVA: "Java",
+    TYPESCRIPT: "TypeScript",
+    JAVASCRIPT: "JavaScript",
+};
 
 function formatDate(timestamp: number): string {
     try {
@@ -30,17 +41,30 @@ function formatDate(timestamp: number): string {
 
 const ProjectLoad: React.FC = () => {
     const { setCurrentPage } = useNavigation();
-    const { savedProjects, activeProjectId, selectSavedProject, removeSavedProject } =
-        useProjectContext();
+    const {
+        savedProjects,
+        activeProjectId,
+        selectedSubProjectIndex,
+        selectSavedProject,
+        removeSavedProject,
+    } = useProjectContext();
 
-    const [activeTab, setActiveTab] = useState<"zip" | "github">("zip");
+    const [activeTab, setActiveTab] = useState<ProjectSourceOption>("zip");
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [showNewAnalysis, setShowNewAnalysis] = useState<boolean>(
         () => savedProjects.length === 0,
     );
 
-    const handleOpenIn = async (id: string, target: "dashboard" | "metrics") => {
-        await selectSavedProject(id);
+    const handleOpenIn = async (
+        id: string,
+        target: "dashboard" | "metrics",
+        subProjectIndex?: number,
+    ) => {
+        if (typeof subProjectIndex === "number") {
+            await selectSavedProject(id, subProjectIndex);
+        } else {
+            await selectSavedProject(id);
+        }
         setCurrentPage(target);
     };
 
@@ -56,7 +80,7 @@ const ProjectLoad: React.FC = () => {
                         Projects
                     </h1>
                     <p className="text-sm text-swamp-700">
-                        Switch between locally saved analyses or inspect a new Spring Boot codebase.
+                        Switch between locally saved analyses or inspect a new Java or Node/TypeScript codebase.
                     </p>
                 </div>
 
@@ -91,10 +115,10 @@ const ProjectLoad: React.FC = () => {
                                     Local Backend Setup
                                 </div>
                                 <h2 className="text-base font-bold text-swamp-950">
-                                    Analyze your own Spring Boot projects locally
+                                    Analyze your own projects locally
                                 </h2>
                                 <p className="text-sm text-swamp-700 leading-relaxed max-w-2xl">
-                                    Static demo mode runs without the Java AST backend. Start the full stack with Docker Compose to upload ZIP archives or scan GitHub repositories.
+                                    Static demo mode runs without the AST analysis backend. Start the full stack with Docker Compose or the Desktop app to analyze archives, local folders, or GitHub repositories.
                                 </p>
                             </div>
 
@@ -132,9 +156,13 @@ const ProjectLoad: React.FC = () => {
                                 />
                             </div>
                             <div className="rounded-xl bg-white border border-swamp-100 p-5 flex flex-col justify-center">
-                                {activeTab === "zip" ? (
+                                {activeTab === "zip" && (
                                     <UploadForm onLoadingChange={setIsAnalyzing} />
-                                ) : (
+                                )}
+                                {activeTab === "folder" && (
+                                    <FolderForm onLoadingChange={setIsAnalyzing} />
+                                )}
+                                {activeTab === "github" && (
                                     <GitHubForm onLoadingChange={setIsAnalyzing} />
                                 )}
                             </div>
@@ -158,80 +186,178 @@ const ProjectLoad: React.FC = () => {
                     <div className="rounded-xl border border-dashed border-swamp-300 bg-white/60 p-8 text-center space-y-1.5">
                         <p className="text-sm font-semibold text-swamp-900">No saved workspaces</p>
                         <p className="text-xs text-swamp-600">
-                            Upload a Spring Boot ZIP archive or enter a GitHub repository URL above to start.
+                            Upload an archive, pick a local folder, or enter a GitHub repository URL above to start.
                         </p>
                     </div>
                 ) : (
                     <div className="rounded-xl bg-white/85 backdrop-blur-md border border-swamp-200/80 divide-y divide-swamp-100 overflow-hidden shadow-xs">
                         {savedProjects.map((project) => {
                             const isActive = project.id === activeProjectId;
+                            const hasSubs = Boolean(project.subProjects && project.subProjects.length > 1);
+                            const langLabel = project.language ? LANGUAGE_BADGE[project.language] : null;
+                            const git = project.gitMetadata;
+
                             return (
-                                <div
-                                    key={project.id}
-                                    className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 px-4 py-3.5 hover:bg-bright-turquoise-50/50 transition-colors"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <span
-                                            aria-hidden="true"
-                                            className={`w-1.5 h-8 rounded-full shrink-0 ${
-                                                isActive
-                                                    ? "bg-bright-turquoise-500"
-                                                    : "bg-swamp-200 group-hover:bg-primary"
-                                            }`}
-                                        />
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <h3 className="text-sm font-bold text-swamp-950 truncate">
-                                                    {project.name}
-                                                </h3>
-                                                {isActive && (
-                                                    <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-bright-turquoise-100 text-bright-turquoise-900 shrink-0">
-                                                        active
-                                                    </span>
-                                                )}
-                                                {project.isSample && (
-                                                    <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-700 shrink-0">
-                                                        sample
-                                                    </span>
-                                                )}
+                                <div key={project.id} className="transition-colors">
+                                    <div className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 px-4 py-3.5 hover:bg-bright-turquoise-50/40 transition-colors">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <span
+                                                aria-hidden="true"
+                                                className={`w-1.5 h-8 rounded-full shrink-0 ${
+                                                    isActive
+                                                        ? "bg-bright-turquoise-500"
+                                                        : "bg-swamp-200 group-hover:bg-primary"
+                                                }`}
+                                            />
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h3 className="text-sm font-bold text-swamp-950 truncate">
+                                                        {project.name}
+                                                    </h3>
+                                                    {!hasSubs && langLabel && (
+                                                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-800 shrink-0">
+                                                            {langLabel}
+                                                        </span>
+                                                    )}
+                                                    {hasSubs && project.subProjects && (
+                                                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-700 shrink-0">
+                                                            {project.subProjects.length} projects
+                                                        </span>
+                                                    )}
+                                                    {isActive && (
+                                                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-bright-turquoise-100 text-bright-turquoise-900 shrink-0">
+                                                            active
+                                                        </span>
+                                                    )}
+                                                    {project.isSample && (
+                                                        <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-700 shrink-0">
+                                                            sample
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="font-mono text-[11px] text-swamp-500 flex flex-wrap items-center gap-2 mt-0.5 tabular-nums">
+                                                    <span>{project.classCount} classes</span>
+                                                    <span aria-hidden="true">·</span>
+                                                    <span>{formatDate(project.savedAt)}</span>
+                                                    {git?.branch && (
+                                                        <>
+                                                            <span aria-hidden="true">·</span>
+                                                            <span className="inline-flex items-center gap-1 text-swamp-700">
+                                                                <FiGitBranch className="w-3 h-3 text-primary-dark" aria-hidden={true} />
+                                                                {git.branch}
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                    {git?.commitHash && (
+                                                        <span className="inline-flex items-center gap-1 text-swamp-600">
+                                                            <FiGitCommit className="w-3 h-3" aria-hidden={true} />
+                                                            {git.commitHash}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
-                                            <div className="font-mono text-[11px] text-swamp-500 flex items-center gap-2 mt-0.5 tabular-nums">
-                                                <span>{project.classCount} classes</span>
-                                                <span aria-hidden="true">·</span>
-                                                <span>{formatDate(project.savedAt)}</span>
-                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {!hasSubs && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleOpenIn(project.id, "dashboard")}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-swamp-950 text-white text-xs font-semibold hover:bg-primary-dark transition-colors cursor-pointer"
+                                                    >
+                                                        <FiBox className="w-3.5 h-3.5 text-bright-turquoise-300" aria-hidden={true} />
+                                                        3D Scene
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleOpenIn(project.id, "metrics")}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-swamp-900 text-xs font-semibold border border-swamp-200 hover:border-bright-turquoise-400 hover:bg-bright-turquoise-50/70 transition-colors cursor-pointer"
+                                                    >
+                                                        <FiBarChart2 className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
+                                                        Metrics
+                                                    </button>
+                                                </>
+                                            )}
+                                            {savedProjects.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove ${project.name}`}
+                                                    title={`Remove ${project.name}`}
+                                                    onClick={() => void removeSavedProject(project.id)}
+                                                    className="p-1.5 rounded-lg text-swamp-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                                >
+                                                    <FiTrash2 className="w-4 h-4" aria-hidden={true} />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleOpenIn(project.id, "dashboard")}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-swamp-950 text-white text-xs font-semibold hover:bg-primary-dark transition-colors cursor-pointer"
-                                        >
-                                            <FiBox className="w-3.5 h-3.5 text-bright-turquoise-300" aria-hidden={true} />
-                                            3D Scene
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleOpenIn(project.id, "metrics")}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-swamp-900 text-xs font-semibold border border-swamp-200 hover:border-bright-turquoise-400 hover:bg-bright-turquoise-50/70 transition-colors cursor-pointer"
-                                        >
-                                            <FiBarChart2 className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
-                                            Metrics
-                                        </button>
-                                        {savedProjects.length > 1 && (
-                                            <button
-                                                type="button"
-                                                aria-label={`Remove ${project.name}`}
-                                                title={`Remove ${project.name}`}
-                                                onClick={() => void removeSavedProject(project.id)}
-                                                className="p-1.5 rounded-lg text-swamp-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                            >
-                                                <FiTrash2 className="w-4 h-4" aria-hidden={true} />
-                                            </button>
-                                        )}
-                                    </div>
+                                    {hasSubs && project.subProjects && (
+                                        <div className="px-4 pb-3 pt-0.5 pl-9 space-y-1.5 bg-swamp-50/35 border-t border-swamp-100/70">
+                                            {project.subProjects.map((sub, idx) => {
+                                                const isSubActive = isActive && selectedSubProjectIndex === idx;
+                                                const subLabel =
+                                                    sub.rootPath && sub.rootPath !== "." ? sub.rootPath : sub.name;
+                                                const subLang = sub.language ? LANGUAGE_BADGE[sub.language] : null;
+                                                return (
+                                                    <div
+                                                        key={`${project.id}-${subLabel}-${idx}`}
+                                                        className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3 py-2 rounded-lg border transition-colors ${
+                                                            isSubActive
+                                                                ? "bg-bright-turquoise-50/70 border-bright-turquoise-300/80"
+                                                                : "bg-white/80 border-swamp-200/70 hover:border-bright-turquoise-300"
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className={`w-1.5 h-5 rounded-full shrink-0 ${
+                                                                    isSubActive
+                                                                        ? "bg-bright-turquoise-500"
+                                                                        : "bg-swamp-200"
+                                                                }`}
+                                                            />
+                                                            <span className="text-xs font-bold text-swamp-950 truncate">
+                                                                {subLabel}
+                                                            </span>
+                                                            {subLang && (
+                                                                <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-swamp-100 text-swamp-800 shrink-0">
+                                                                    {subLang}
+                                                                </span>
+                                                            )}
+                                                            <span className="font-mono text-[11px] text-swamp-500 tabular-nums shrink-0">
+                                                                {sub.classCount} classes
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleOpenIn(project.id, "dashboard", idx)
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-swamp-950 text-white text-xs font-semibold hover:bg-primary-dark transition-colors cursor-pointer"
+                                                            >
+                                                                <FiBox className="w-3 h-3 text-bright-turquoise-300" aria-hidden={true} />
+                                                                3D Scene
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleOpenIn(project.id, "metrics", idx)
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-swamp-900 text-xs font-semibold border border-swamp-200 hover:border-bright-turquoise-400 hover:bg-bright-turquoise-50/70 transition-colors cursor-pointer"
+                                                            >
+                                                                <FiBarChart2 className="w-3 h-3 text-primary-dark" aria-hidden={true} />
+                                                                Metrics
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}

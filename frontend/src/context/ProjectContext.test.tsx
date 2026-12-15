@@ -20,6 +20,9 @@ const {
 
 vi.mock('../services/projectStorage.ts', () => ({
   countProjectClasses: (d: ProjectAnalysisDTO) => (d.controllers?.length ?? 0) + (d.services?.length ?? 0),
+  extractSubProjectsMeta: () => undefined,
+  readLastSubProjectIndex: () => 0,
+  writeLastSubProjectIndex: vi.fn(),
   listSavedProjects: mockListSavedProjects,
   getSavedProject: mockGetSavedProject,
   saveProjectRecord: mockSaveProjectRecord,

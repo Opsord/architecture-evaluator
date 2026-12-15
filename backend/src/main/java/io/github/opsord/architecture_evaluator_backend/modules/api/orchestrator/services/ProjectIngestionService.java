@@ -1,5 +1,6 @@
 package io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services;
 
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.GitMetadataDTO;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,10 +33,17 @@ public class ProjectIngestionService {
     public ProjectAnalysisInstance analyzeGitHubRepository(String repoUrl) throws IOException {
         File tempDir = null;
         try {
-            File zipFile = fileManagerService.downloadGitHubRepository(repoUrl);
+            FileManagerService.GitHubDownloadResult download =
+                    fileManagerService.downloadGitHubRepositoryWithMetadata(repoUrl);
+            File zipFile = download.zipFile();
             tempDir = zipFile.getParentFile();
             File extractedDir = fileManagerService.extractArchive(zipFile);
-            return orchestratorService.orchestrateProjectAnalysis(extractedDir.getAbsolutePath());
+            GitMetadataDTO gitMetadata = GitMetadataDTO.builder()
+                    .repositoryUrl(download.repositoryUrl())
+                    .branch(download.resolvedBranch())
+                    .sourceType("GITHUB")
+                    .build();
+            return orchestratorService.orchestrateProjectAnalysis(extractedDir.getAbsolutePath(), gitMetadata);
         } finally {
             if (tempDir != null) {
                 fileManagerService.deleteRecursively(tempDir);

@@ -3,11 +3,14 @@ import type { ProjectAnalysisDTO } from "../types/ProjectAnalysisInstance.ts";
 import {
     countProjectClasses,
     deleteSavedProject,
+    extractSubProjectsMeta,
     getSavedProject,
     listSavedProjects,
     readActiveProjectId,
+    readLastSubProjectIndex,
     saveProjectRecord,
     writeActiveProjectId,
+    writeLastSubProjectIndex,
 } from "../services/projectStorage.ts";
 import type { SavedProjectMeta, SavedProjectRecord } from "../services/projectStorage.ts";
 
@@ -15,10 +18,14 @@ const SAMPLE_PROJECT_ID = "sample-demo-project";
 
 interface ProjectContextType {
     projectData: ProjectAnalysisDTO | null;
+    rootProjectData: ProjectAnalysisDTO | null;
+    subProjects: ProjectAnalysisDTO[];
+    selectedSubProjectIndex: number;
+    setSelectedSubProjectIndex: (index: number) => void;
     activeProjectId: string | null;
     savedProjects: SavedProjectMeta[];
     setProjectData: (data: ProjectAnalysisDTO) => void;
-    selectSavedProject: (id: string) => Promise<void>;
+    selectSavedProject: (id: string, subProjectIndex?: number) => Promise<void>;
     removeSavedProject: (id: string) => Promise<void>;
     isLoadingInitialData: boolean;
     initialDataError: string | null;
@@ -36,9 +43,23 @@ function buildProjectId(name: string): string {
     return `${slug}-${Date.now().toString(36)}`;
 }
 
+function toMeta(record: SavedProjectRecord): SavedProjectMeta {
+    return {
+        id: record.id,
+        name: record.name,
+        classCount: record.classCount,
+        savedAt: record.savedAt,
+        isSample: record.isSample,
+        language: record.language,
+        gitMetadata: record.gitMetadata,
+        subProjects: record.subProjects,
+    };
+}
+
 export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const shouldLoadSample = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === "true";
-    const [projectData, setProjectDataState] = useState<ProjectAnalysisDTO | null>(null);
+    const [rootProjectData, setRootProjectDataState] = useState<ProjectAnalysisDTO | null>(null);
+    const [selectedSubProjectIndex, setSelectedSubProjectIndexState] = useState<number>(0);
     const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
     const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>([]);
     const [isLoadingInitialData, setIsLoadingInitialData] = useState<boolean>(true);
@@ -47,6 +68,17 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Keep an in-memory fallback map in case IndexedDB is unavailable
     const memoryCacheRef = useRef<Map<string, SavedProjectRecord>>(new Map());
+
+    const setSelectedSubProjectIndex = useCallback(
+        (index: number) => {
+            const safeIndex = Math.max(0, index);
+            setSelectedSubProjectIndexState(safeIndex);
+            if (activeProjectId) {
+                writeLastSubProjectIndex(activeProjectId, safeIndex);
+            }
+        },
+        [activeProjectId],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -69,7 +101,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 setSavedProjects(existing);
                 if (record) {
                     memoryCacheRef.current.set(record.id, record);
-                    setProjectDataState((current) => current ?? record.data);
+                    setRootProjectDataState((current) => current ?? record.data);
+                    setSelectedSubProjectIndexState(readLastSubProjectIndex(record.id));
                     setActiveProjectId((current) => current ?? record.id);
                     writeActiveProjectId(record.id);
                     setIsLoadingInitialData(false);
@@ -94,6 +127,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     classCount: countProjectClasses(sampleData),
                     savedAt: Date.now(),
                     isSample: true,
+                    language: sampleData.language ?? "JAVA",
+                    gitMetadata: sampleData.gitMetadata,
+                    subProjects: extractSubProjectsMeta(sampleData),
                     data: sampleData,
                 };
                 memoryCacheRef.current.set(sampleRecord.id, sampleRecord);
@@ -102,18 +138,10 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
                 setSavedProjects((prev) => {
                     const filtered = prev.filter((p) => p.id !== sampleRecord.id);
-                    return [
-                        {
-                            id: sampleRecord.id,
-                            name: sampleRecord.name,
-                            classCount: sampleRecord.classCount,
-                            savedAt: sampleRecord.savedAt,
-                            isSample: true,
-                        },
-                        ...filtered,
-                    ];
+                    return [toMeta(sampleRecord), ...filtered];
                 });
-                setProjectDataState((current) => current ?? sampleData);
+                setRootProjectDataState((current) => current ?? sampleData);
+                setSelectedSubProjectIndexState(0);
                 setActiveProjectId((current) => current ?? sampleRecord.id);
                 writeActiveProjectId(sampleRecord.id);
             } catch (error: unknown) {
@@ -143,88 +171,129 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
             classCount: countProjectClasses(data),
             savedAt: Date.now(),
             isSample: false,
+            language: data.language,
+            gitMetadata: data.gitMetadata,
+            subProjects: extractSubProjectsMeta(data),
             data,
         };
 
         memoryCacheRef.current.set(id, record);
-        setProjectDataState(data);
+        setRootProjectDataState(data);
+        setSelectedSubProjectIndexState(0);
+        writeLastSubProjectIndex(id, 0);
         setActiveProjectId(id);
         writeActiveProjectId(id);
         setIsLoadingInitialData(false);
         setInitialDataError(null);
 
-        setSavedProjects((prev) => [
-            {
-                id: record.id,
-                name: record.name,
-                classCount: record.classCount,
-                savedAt: record.savedAt,
-                isSample: false,
-            },
-            ...prev.filter((p) => p.id !== record.id),
-        ]);
+        setSavedProjects((prev) => [toMeta(record), ...prev.filter((p) => p.id !== record.id)]);
 
         void saveProjectRecord(record);
     }, []);
 
-    const selectSavedProject = useCallback(async (id: string) => {
-        if (id === activeProjectId && projectData) {
-            return;
-        }
-        const cached = memoryCacheRef.current.get(id);
-        if (cached) {
-            setProjectDataState(cached.data);
-            setActiveProjectId(id);
-            writeActiveProjectId(id);
-            return;
-        }
-        const record = await getSavedProject(id);
-        if (record) {
-            memoryCacheRef.current.set(id, record);
-            setProjectDataState(record.data);
-            setActiveProjectId(id);
-            writeActiveProjectId(id);
-        }
-    }, [activeProjectId, projectData]);
+    const selectSavedProject = useCallback(
+        async (id: string, subProjectIndex?: number) => {
+            const targetSubIndex =
+                typeof subProjectIndex === "number"
+                    ? Math.max(0, subProjectIndex)
+                    : readLastSubProjectIndex(id);
 
-    const removeSavedProject = useCallback(async (id: string) => {
-        memoryCacheRef.current.delete(id);
-        await deleteSavedProject(id);
+            if (id === activeProjectId && rootProjectData) {
+                setSelectedSubProjectIndexState(targetSubIndex);
+                writeLastSubProjectIndex(id, targetSubIndex);
+                return;
+            }
+            const cached = memoryCacheRef.current.get(id);
+            if (cached) {
+                setRootProjectDataState(cached.data);
+                setSelectedSubProjectIndexState(targetSubIndex);
+                writeLastSubProjectIndex(id, targetSubIndex);
+                setActiveProjectId(id);
+                writeActiveProjectId(id);
+                return;
+            }
+            const record = await getSavedProject(id);
+            if (record) {
+                memoryCacheRef.current.set(id, record);
+                setRootProjectDataState(record.data);
+                setSelectedSubProjectIndexState(targetSubIndex);
+                writeLastSubProjectIndex(id, targetSubIndex);
+                setActiveProjectId(id);
+                writeActiveProjectId(id);
+            }
+        },
+        [activeProjectId, rootProjectData],
+    );
 
-        let nextId: string | null = null;
-        setSavedProjects((prev) => {
-            const remaining = prev.filter((p) => p.id !== id);
+    const removeSavedProject = useCallback(
+        async (id: string) => {
+            memoryCacheRef.current.delete(id);
+            await deleteSavedProject(id);
+
+            const remaining = savedProjects.filter((p) => p.id !== id);
+            setSavedProjects(remaining);
+
             if (activeProjectId === id) {
-                nextId = remaining[0]?.id ?? null;
-            }
-            return remaining;
-        });
-
-        if (activeProjectId === id) {
-            if (nextId) {
-                const cached = memoryCacheRef.current.get(nextId);
-                const record = cached ?? (await getSavedProject(nextId));
-                if (record) {
-                    memoryCacheRef.current.set(record.id, record);
-                    setProjectDataState(record.data);
-                    setActiveProjectId(record.id);
-                    writeActiveProjectId(record.id);
-                    return;
+                const nextId = remaining[0]?.id ?? null;
+                if (nextId) {
+                    const cached = memoryCacheRef.current.get(nextId);
+                    const record = cached ?? (await getSavedProject(nextId));
+                    if (record) {
+                        memoryCacheRef.current.set(record.id, record);
+                        setRootProjectDataState(record.data);
+                        setSelectedSubProjectIndexState(readLastSubProjectIndex(record.id));
+                        setActiveProjectId(record.id);
+                        writeActiveProjectId(record.id);
+                        return;
+                    }
                 }
+                setRootProjectDataState(null);
+                setSelectedSubProjectIndexState(0);
+                setActiveProjectId(null);
+                writeActiveProjectId(null);
             }
-            setProjectDataState(null);
-            setActiveProjectId(null);
-            writeActiveProjectId(null);
-        }
-    }, [activeProjectId]);
+        },
+        [activeProjectId, savedProjects],
+    );
 
     const retryLoadInitialData = useCallback(() => {
         setLoadAttempt((attempt) => attempt + 1);
     }, []);
 
+    const subProjects = useMemo(
+        () =>
+            rootProjectData?.subProjects && rootProjectData.subProjects.length > 1
+                ? rootProjectData.subProjects
+                : [],
+        [rootProjectData],
+    );
+
+    const safeSelectedSubProjectIndex = useMemo(() => {
+        if (subProjects.length <= 1) {
+            return 0;
+        }
+        return selectedSubProjectIndex >= 0 && selectedSubProjectIndex < subProjects.length
+            ? selectedSubProjectIndex
+            : 0;
+    }, [subProjects, selectedSubProjectIndex]);
+
+    const projectData = useMemo(() => {
+        if (!rootProjectData) {
+            return null;
+        }
+        if (subProjects.length > 1) {
+            return subProjects[safeSelectedSubProjectIndex] ?? subProjects[0] ?? rootProjectData;
+        }
+        return rootProjectData;
+    }, [rootProjectData, subProjects, safeSelectedSubProjectIndex]);
+
     const value = useMemo(
         () => ({
             projectData,
+            rootProjectData,
+            subProjects,
+            selectedSubProjectIndex: safeSelectedSubProjectIndex,
+            setSelectedSubProjectIndex,
             activeProjectId,
             savedProjects,
             setProjectData,
@@ -236,6 +305,10 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }),
         [
             projectData,
+            rootProjectData,
+            subProjects,
+            safeSelectedSubProjectIndex,
+            setSelectedSubProjectIndex,
             activeProjectId,
             savedProjects,
             setProjectData,
@@ -247,11 +320,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ],
     );
 
-    return (
-        <ProjectContext.Provider value={value}>
-            {children}
-        </ProjectContext.Provider>
-    );
+    return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 };
 
 export const useProjectContext = (): ProjectContextType => {
