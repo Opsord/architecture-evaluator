@@ -1,13 +1,74 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BufferGeometry, CanvasTexture, Float32BufferAttribute, LinearFilter, PlaneGeometry } from "three";
-import type { RadialSectorSpec } from "../layouts/types.ts";
+import {
+    BufferGeometry,
+    CanvasTexture,
+    DoubleSide,
+    Float32BufferAttribute,
+    LinearFilter,
+    PlaneGeometry,
+} from "three";
+import type { ConcentricRingSpec, RadialSectorSpec } from "../layouts/types.ts";
 
 interface RadialSectorsProps {
     sectors: RadialSectorSpec[];
+    rings?: ConcentricRingSpec[];
 }
 
+const HEX_APOTHEM_RATIO = Math.cos(Math.PI / 6);
+const WALL_HEIGHT_ABOVE_RING = 1.85;
+const WALL_BASE_EPSILON = 0.02;
+const WALL_SURFACE_COLOR = "#64748b";
+const WALL_EDGE_COLOR = "#475569";
 const UNIT_PLANE_GEOMETRY = new PlaneGeometry(1, 1);
 const noopRaycast = () => {};
+
+function hexRadiusAtAngle(circumRadius: number, angle: number): number {
+    const sector = Math.PI / 3;
+    const local = (((angle % sector) + sector) % sector) - Math.PI / 6;
+    return (circumRadius * HEX_APOTHEM_RATIO) / Math.cos(local);
+}
+
+interface WallSegment {
+    rStart: number;
+    rEnd: number;
+    yBottom: number;
+    yTop: number;
+}
+
+function buildWallSegmentsForAngle(
+    angle: number,
+    fallbackOuterRadius: number,
+    sortedRings: ConcentricRingSpec[],
+): WallSegment[] {
+    if (sortedRings.length === 0) {
+        const rEnd = hexRadiusAtAngle(fallbackOuterRadius, angle);
+        return [
+            {
+                rStart: 0,
+                rEnd,
+                yBottom: WALL_BASE_EPSILON,
+                yTop: WALL_HEIGHT_ABOVE_RING,
+            },
+        ];
+    }
+
+    const segments: WallSegment[] = [];
+    let prevOuter = 0;
+    for (let i = 0; i < sortedRings.length; i++) {
+        const ring = sortedRings[i];
+        const rEnd = hexRadiusAtAngle(ring.outerRadius, angle);
+        if (rEnd > prevOuter + 0.001) {
+            segments.push({
+                rStart: prevOuter,
+                rEnd,
+                yBottom: ring.topY + WALL_BASE_EPSILON,
+                yTop: ring.topY + WALL_HEIGHT_ABOVE_RING,
+            });
+            prevOuter = rEnd;
+        }
+    }
+    return segments;
+}
 
 interface SectorTextureData {
     texture: CanvasTexture;
@@ -119,28 +180,95 @@ const SectorLabelPlate: React.FC<{ sector: RadialSectorSpec }> = React.memo(({ s
     );
 });
 
-const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors }) => {
-    const dividerGeometry = useMemo(() => {
-        const geometry = new BufferGeometry();
+const EMPTY_RINGS: ConcentricRingSpec[] = [];
+
+const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors, rings = EMPTY_RINGS }) => {
+    const { wallGeometry, edgeGeometry } = useMemo(() => {
+        const wallGeo = new BufferGeometry();
+        const edgeGeo = new BufferGeometry();
         if (sectors.length === 0) {
-            return geometry;
+            return { wallGeometry: wallGeo, edgeGeometry: edgeGeo };
         }
-        const positions: number[] = [];
-        const y = 0.06;
+
+        const sortedRings = [...rings].sort((a, b) => a.ringIndex - b.ringIndex);
+        const wallPositions: number[] = [];
+        const edgePositions: number[] = [];
+        let centerTopY: number | null = null;
+        let centerBottomY: number | null = null;
+
         for (const sector of sectors) {
-            const r = sector.outerRadius + 1.8;
-            positions.push(0, y, 0);
-            positions.push(Math.cos(sector.startAngle) * r, y, Math.sin(sector.startAngle) * r);
+            const cos = Math.cos(sector.startAngle);
+            const sin = Math.sin(sector.startAngle);
+            const segments = buildWallSegmentsForAngle(
+                sector.startAngle,
+                sector.outerRadius,
+                sortedRings,
+            );
+
+            for (let i = 0; i < segments.length; i++) {
+                const seg = segments[i];
+                const x0 = cos * seg.rStart;
+                const z0 = sin * seg.rStart;
+                const x1 = cos * seg.rEnd;
+                const z1 = sin * seg.rEnd;
+
+                // Two triangles for this stepped wall panel
+                wallPositions.push(
+                    x0, seg.yBottom, z0,
+                    x1, seg.yBottom, z1,
+                    x1, seg.yTop, z1,
+                    x0, seg.yBottom, z0,
+                    x1, seg.yTop, z1,
+                    x0, seg.yTop, z0,
+                );
+
+                // Top ridge and base seam on the terrace
+                edgePositions.push(
+                    x0, seg.yTop, z0,
+                    x1, seg.yTop, z1,
+                    x0, seg.yBottom, z0,
+                    x1, seg.yBottom, z1,
+                );
+
+                // Vertical step connecting previous terrace wall height to this one
+                if (i > 0) {
+                    const prev = segments[i - 1];
+                    edgePositions.push(
+                        x0, prev.yTop, z0,
+                        x0, seg.yTop, z0,
+                    );
+                } else if (centerTopY === null) {
+                    centerBottomY = seg.yBottom;
+                    centerTopY = seg.yTop;
+                }
+
+                // Outer vertical edge at the perimeter of the outermost ring
+                if (i === segments.length - 1) {
+                    edgePositions.push(
+                        x1, seg.yBottom, z1,
+                        x1, seg.yTop, z1,
+                    );
+                }
+            }
         }
-        geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-        return geometry;
-    }, [sectors]);
+
+        if (centerBottomY !== null && centerTopY !== null) {
+            edgePositions.push(0, centerBottomY, 0, 0, centerTopY, 0);
+        }
+
+        wallGeo.setAttribute("position", new Float32BufferAttribute(wallPositions, 3));
+        wallGeo.computeVertexNormals();
+        edgeGeo.setAttribute("position", new Float32BufferAttribute(edgePositions, 3));
+
+        return { wallGeometry: wallGeo, edgeGeometry: edgeGeo };
+    }, [rings, sectors]);
 
     useEffect(() => {
         return () => {
-            dividerGeometry.dispose();
+            wallGeometry.dispose();
+            edgeGeometry.dispose();
         };
-    }, [dividerGeometry]);
+    }, [wallGeometry, edgeGeometry]);
 
     if (sectors.length === 0) {
         return null;
@@ -148,8 +276,17 @@ const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors }) => {
 
     return (
         <group>
-            <lineSegments geometry={dividerGeometry} raycast={noopRaycast} renderOrder={-1}>
-                <lineBasicMaterial color="#64748b" transparent={true} opacity={0.42} />
+            <mesh geometry={wallGeometry} raycast={noopRaycast} renderOrder={-1}>
+                <meshBasicMaterial
+                    color={WALL_SURFACE_COLOR}
+                    transparent={true}
+                    opacity={0.18}
+                    side={DoubleSide}
+                    depthWrite={false}
+                />
+            </mesh>
+            <lineSegments geometry={edgeGeometry} raycast={noopRaycast} renderOrder={0}>
+                <lineBasicMaterial color={WALL_EDGE_COLOR} transparent={true} opacity={0.72} />
             </lineSegments>
             {sectors.map((sector) => (
                 <SectorLabelPlate key={sector.id} sector={sector} />

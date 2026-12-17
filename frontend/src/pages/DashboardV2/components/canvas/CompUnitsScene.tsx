@@ -540,7 +540,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     />
                 ))}
 
-                {sectors.length > 0 && <RadialSectors sectors={sectors} />}
+                {sectors.length > 0 && <RadialSectors sectors={sectors} rings={rings} />}
 
                 {cubesByRow.map((rowCubes, idx) => (
                     <CompUnitRow

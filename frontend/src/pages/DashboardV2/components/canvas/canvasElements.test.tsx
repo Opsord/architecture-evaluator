@@ -235,6 +235,12 @@ describe('3D canvas elements & agrupators', () => {
             { id: 's1', label: 'orders', startAngle: 0, endAngle: Math.PI, outerRadius: 20, color: '#38bdf8', classCount: 5 },
             { id: 's2', label: 'billing', startAngle: Math.PI, endAngle: Math.PI * 2, outerRadius: 20, color: '#34d399', classCount: 3 },
           ]}
+          rings={[
+            { ringIndex: 0, innerRadius: 0, outerRadius: 5, baseY: 2.4, topY: 3.6, thickness: 1.2, color: '#14b8a6', orderLabel: '01', shortLabel: 'Domain', classCount: 2, label: '01 Domain (2)' },
+            { ringIndex: 1, innerRadius: 5.35, outerRadius: 10, baseY: 1.2, topY: 2.4, thickness: 1.2, color: '#6366f1', orderLabel: '02', shortLabel: 'Application', classCount: 2, label: '02 Application (2)' },
+            { ringIndex: 2, innerRadius: 10.35, outerRadius: 15, baseY: 0, topY: 1.2, thickness: 1.2, color: '#0ea5e9', orderLabel: '03', shortLabel: 'Ports', classCount: 2, label: '03 Ports (2)' },
+            { ringIndex: 3, innerRadius: 15.35, outerRadius: 20, baseY: -0.8, topY: 0, thickness: 0.8, color: '#64748b', orderLabel: '04', shortLabel: 'Adapters', classCount: 2, label: '04 Adapters (2)' },
+          ]}
         />
         <DistrictPlatform
           platform={{
