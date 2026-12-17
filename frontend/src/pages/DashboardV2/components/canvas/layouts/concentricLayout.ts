@@ -904,6 +904,14 @@ export function computeConcentricLayout(
         sectors.length > 0 ? Math.max(8, Math.min(26, r3Outer * 0.25)) : 0;
 
     const bounds = computeSceneBounds(cubes, rings, [], platforms);
+    // Keep the camera orbit pivot centered on the hexagon (0, centerY, 0)
+    // even when the detached Test Classes platform extends along -Z.
+    const zShift = Math.abs(bounds.centerZ);
+    bounds.centerX = 0;
+    bounds.centerZ = 0;
+    if (zShift > 0) {
+        bounds.depth += zShift;
+    }
     if (sectors.length > 0) {
         bounds.width += maxLabelExtent * 2;
         bounds.depth += maxLabelExtent * 2;

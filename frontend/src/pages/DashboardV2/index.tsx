@@ -21,6 +21,7 @@ const EMPTY_SCENE_META: SceneMetadata = {
     availableModules: [],
     layerLabelItems: [],
     outwardViolationCount: null,
+    violationReport: null,
     searchableClasses: [],
     unitById: new Map(),
 };
@@ -209,12 +210,23 @@ const DashboardV2: React.FC = () => {
 
     const totalClasses = countProjectClasses(projectData);
     const effectiveModule = selectedModule;
+    const effectiveProjectName =
+        (subProjects?.length ?? 0) > 1 && rootProjectData
+            ? `${rootProjectData.projectName} / ${
+                  projectData.rootPath && projectData.rootPath !== "."
+                      ? projectData.rootPath
+                      : projectData.projectName
+              }`
+            : projectData.projectName || "Untitled Project";
+    const effectiveGitMetadata = projectData.gitMetadata ?? rootProjectData?.gitMetadata;
 
     return (
         <div className="relative flex-1 w-full h-full min-h-0 overflow-hidden">
             {/* Full-bleed 3D Canvas */}
             <CompUnitsScene
                 projectData={projectData}
+                projectDisplayName={effectiveProjectName}
+                fallbackGitMetadata={effectiveGitMetadata}
                 selectedCube={selectedCube}
                 setSelectedCube={handleSelectCube}
                 vibrationEnabled={vibrationEnabled}
@@ -231,18 +243,10 @@ const DashboardV2: React.FC = () => {
                 {/* Top-Left: Project Switcher + Collapsible Layers */}
                 <div className="absolute top-3 left-3 flex flex-col items-start gap-2 z-20">
                     <ProjectSwitcherPill
-                        projectName={
-                            (subProjects?.length ?? 0) > 1 && rootProjectData
-                                ? `${rootProjectData.projectName} / ${
-                                      projectData.rootPath && projectData.rootPath !== "."
-                                          ? projectData.rootPath
-                                          : projectData.projectName
-                                  }`
-                                : projectData.projectName || "Untitled Project"
-                        }
+                        projectName={effectiveProjectName}
                         classCount={totalClasses}
                         language={projectData.language}
-                        gitMetadata={projectData.gitMetadata ?? rootProjectData?.gitMetadata}
+                        gitMetadata={effectiveGitMetadata}
                         activeProjectId={activeProjectId}
                         selectedSubProjectIndex={selectedSubProjectIndex}
                         savedProjects={savedProjects}
@@ -255,6 +259,9 @@ const DashboardV2: React.FC = () => {
                         items={sceneMeta.layerLabelItems}
                         violationCount={sceneMeta.outwardViolationCount}
                         violationScopeLabel={effectiveModule ? `${effectiveModule} only` : null}
+                        violationReport={sceneMeta.violationReport}
+                        selectedClassId={selectedCube}
+                        onSelectViolationClass={handleSelectDependency}
                         hoveredItemKey={hoveredHudLayerKey}
                         onItemHover={setHoveredHudLayerKey}
                     />

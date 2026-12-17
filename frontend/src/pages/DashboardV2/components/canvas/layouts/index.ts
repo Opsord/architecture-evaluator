@@ -38,6 +38,23 @@ export {
     shouldShowDependencyEdge,
 } from "./shared.ts";
 
+export {
+    buildViolationExportFilename,
+    buildViolationReport,
+    formatViolationReportJson,
+    formatViolationReportMarkdown,
+} from "./violationReport.ts";
+export type {
+    BuildViolationReportParams,
+    ViolationArchitecture,
+    ViolationDependency,
+    ViolationEndpoint,
+    ViolationGroup,
+    ViolationReport,
+    ViolationRuleId,
+    ViolationRuleSummary,
+} from "./violationReport.ts";
+
 export const LAYOUT_REGISTRY: readonly LayoutDefinition[] = [
     {
         id: "layers",

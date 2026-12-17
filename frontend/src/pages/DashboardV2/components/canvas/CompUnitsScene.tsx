@@ -15,9 +15,8 @@ import CameraControls from "./controls/CameraControls.tsx";
 import type { LayerLabelItem } from "./LayerLabelsOverlay.tsx";
 import {
     buildDependencyEdges,
+    buildViolationReport,
     computeSceneLayout,
-    isHexagonalViolation,
-    isLayerViolation,
 } from "./layouts/index.ts";
 import type {
     CameraPreset,
@@ -28,7 +27,9 @@ import type {
     ModuleOption,
     SceneBounds,
     SceneLayoutMode,
-} from "./layouts/types.ts";
+    ViolationReport,
+} from "./layouts/index.ts";
+import type { GitMetadataDTO } from "../../../../types/GitMetadata.ts";
 import type { ProjectAnalysisDTO } from "../../../../types/ProjectAnalysisInstance.ts";
 import type { ProcessedClassInstance } from "../../../../types/ProcessedClassInstance.ts";
 
@@ -145,12 +146,15 @@ export interface SceneMetadata {
     availableModules: ModuleOption[];
     layerLabelItems: LayerLabelItem[];
     outwardViolationCount: number | null;
+    violationReport: ViolationReport | null;
     searchableClasses: SearchableClassItem[];
     unitById: Map<string, ProcessedClassInstance>;
 }
 
 interface CompUnitsSceneProps {
     projectData: ProjectAnalysisDTO;
+    projectDisplayName?: string;
+    fallbackGitMetadata?: GitMetadataDTO;
     selectedCube: string | null;
     setSelectedCube: (id: string | null, unit: ProcessedClassInstance | null) => void;
     vibrationEnabled: boolean;
@@ -179,6 +183,8 @@ interface HoverPillInfo {
 
 const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     projectData,
+    projectDisplayName,
+    fallbackGitMetadata,
     selectedCube,
     setSelectedCube,
     vibrationEnabled,
@@ -231,27 +237,33 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
         [cubes],
     );
 
-    const outwardViolationCount = useMemo(() => {
-        if (layoutMode === "concentric") {
-            let violations = 0;
-            for (const edge of allEdges) {
-                if (isHexagonalViolation(ringByCubeId[edge.source], ringByCubeId[edge.target])) {
-                    violations++;
-                }
-            }
-            return violations;
-        }
-        if (layoutMode === "layers") {
-            let violations = 0;
-            for (const edge of allEdges) {
-                if (isLayerViolation(layerByCubeId[edge.source], layerByCubeId[edge.target])) {
-                    violations++;
-                }
-            }
-            return violations;
-        }
-        return null;
-    }, [allEdges, layerByCubeId, layoutMode, ringByCubeId]);
+    const violationReport = useMemo(
+        () =>
+            buildViolationReport({
+                projectData,
+                projectNameOverride: projectDisplayName,
+                fallbackGitMetadata,
+                layoutMode,
+                moduleScope: selectedModule,
+                cubes,
+                allEdges,
+                ringByCubeId,
+                layerByCubeId,
+            }),
+        [
+            allEdges,
+            cubes,
+            fallbackGitMetadata,
+            layerByCubeId,
+            layoutMode,
+            projectData,
+            projectDisplayName,
+            ringByCubeId,
+            selectedModule,
+        ],
+    );
+
+    const outwardViolationCount = violationReport ? violationReport.totalViolations : null;
 
     const layerLabelItems = useMemo<LayerLabelItem[]>(() => {
         if (legendLabels && legendLabels.length > 0) {
@@ -286,6 +298,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
             availableModules,
             layerLabelItems,
             outwardViolationCount,
+            violationReport,
             searchableClasses,
             unitById,
         });
@@ -296,6 +309,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
         outwardViolationCount,
         searchableClasses,
         unitById,
+        violationReport,
     ]);
 
     const cubesByRow = useMemo(() => {
@@ -349,9 +363,23 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
 
     const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
     const [contextLost, setContextLost] = useState(false);
+    const [isDraggingCanvas, setIsDraggingCanvas] = useState(false);
     const [isPageVisible, setIsPageVisible] = useState(
         typeof document === "undefined" ? true : document.visibilityState === "visible",
     );
+
+    useEffect(() => {
+        if (!isDraggingCanvas) {
+            return;
+        }
+        const handleWindowPointerUp = () => setIsDraggingCanvas(false);
+        window.addEventListener("pointerup", handleWindowPointerUp);
+        window.addEventListener("pointercancel", handleWindowPointerUp);
+        return () => {
+            window.removeEventListener("pointerup", handleWindowPointerUp);
+            window.removeEventListener("pointercancel", handleWindowPointerUp);
+        };
+    }, [isDraggingCanvas]);
 
     const handleDistrictHoverStart = useCallback((platform: DistrictPlatformSpec) => {
         setHoveredDistrict(platform);
@@ -459,7 +487,12 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
 
     return (
         <div
-            className="relative w-full h-full min-h-0 bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)]"
+            className={`relative w-full h-full min-h-0 ${
+                isDraggingCanvas ? "cursor-grabbing" : "cursor-grab"
+            } bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)]`}
+            onPointerDown={() => setIsDraggingCanvas(true)}
+            onPointerUp={() => setIsDraggingCanvas(false)}
+            onPointerCancel={() => setIsDraggingCanvas(false)}
             onPointerLeave={() => {
                 setHoveredDistrict(null);
                 setHoveredFloor(null);
