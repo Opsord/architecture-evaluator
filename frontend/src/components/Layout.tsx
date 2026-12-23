@@ -1,6 +1,8 @@
 import { NavigationProvider, useNavigation } from '../context/NavigationContext'
+import { AnalysisProvider } from '../context/AnalysisContext'
 import Sidebar from './Sidebar'
 import MainContent from './MainContent'
+import GlobalAnalysisBanner from './GlobalAnalysisBanner'
 
 const BLUEPRINT_GRID_STYLE = {
     backgroundImage:
@@ -25,6 +27,7 @@ function AppShell() {
                     <MainContent />
                 </main>
             </div>
+            <GlobalAnalysisBanner />
         </div>
     )
 }
@@ -32,7 +35,9 @@ function AppShell() {
 export default function Layout() {
     return (
         <NavigationProvider>
-            <AppShell />
+            <AnalysisProvider>
+                <AppShell />
+            </AnalysisProvider>
         </NavigationProvider>
     )
 }

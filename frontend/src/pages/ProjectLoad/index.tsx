@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
     FiArrowUpRight,
     FiBarChart2,
@@ -11,6 +11,8 @@ import {
     FiTrash2,
 } from "react-icons/fi";
 import { IS_DEMO_MODE, REPO_URL } from "../../config/demo";
+import { useAnalysisContext } from "../../context/AnalysisContext";
+import type { AnalysisSourceType } from "../../context/AnalysisContext";
 import { useNavigation } from "../../context/NavigationContext";
 import { useProjectContext } from "../../context/ProjectContext";
 import type { ProjectLanguage } from "../../types/ProjectAnalysisInstance";
@@ -18,6 +20,7 @@ import UploadForm from "./components/UploadForm";
 import FolderForm from "./components/FolderForm";
 import GitHubForm from "./components/GitHubForm";
 import OptionSelector from "./components/OptionSelector";
+import AnalysisProgressPanel from "./components/AnalysisProgressPanel";
 import type { ProjectSourceOption } from "./components/OptionSelector";
 
 const LANGUAGE_BADGE: Record<ProjectLanguage, string> = {
@@ -49,11 +52,46 @@ const ProjectLoad: React.FC = () => {
         removeSavedProject,
     } = useProjectContext();
 
-    const [activeTab, setActiveTab] = useState<ProjectSourceOption>("zip");
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [showNewAnalysis, setShowNewAnalysis] = useState<boolean>(
-        () => savedProjects.length === 0,
+    const {
+        isRunning: isAnalyzing,
+        phase,
+        source,
+        label,
+        progress,
+        detail,
+        cancelAnalysis,
+        setProgressPanelVisible,
+    } = useAnalysisContext();
+
+    const mapSourceToTab = (src: AnalysisSourceType | null): ProjectSourceOption => {
+        if (src === "github") return "github";
+        if (src === "folder-web" || src === "folder-desktop") return "folder";
+        return "zip";
+    };
+
+    const [activeTab, setActiveTab] = useState<ProjectSourceOption>(() =>
+        mapSourceToTab(source),
     );
+    const [showNewAnalysis, setShowNewAnalysis] = useState<boolean>(
+        () => savedProjects.length === 0 || isAnalyzing,
+    );
+
+    const showProgressPanel = Boolean(
+        source && (isAnalyzing || phase === "completed"),
+    );
+
+    useEffect(() => {
+        if (source) {
+            setActiveTab(mapSourceToTab(source));
+        }
+    }, [source]);
+
+    useEffect(() => {
+        setProgressPanelVisible(showNewAnalysis && !IS_DEMO_MODE);
+        return () => {
+            setProgressPanelVisible(false);
+        };
+    }, [showNewAnalysis, setProgressPanelVisible]);
 
     const handleOpenIn = async (
         id: string,
@@ -106,8 +144,13 @@ const ProjectLoad: React.FC = () => {
             </header>
 
             {/* Collapsible New Analysis Drafting Panel */}
-            {showNewAnalysis && (
-                <section className="rounded-xl bg-white/85 backdrop-blur-md border border-swamp-200/90 shadow-xs p-6 animate-fadeIn">
+            {(showNewAnalysis || isAnalyzing) && (
+                <section
+                    hidden={!showNewAnalysis}
+                    className={`rounded-xl bg-white/85 backdrop-blur-md border border-swamp-200/90 shadow-xs p-6 animate-fadeIn${
+                        showNewAnalysis ? "" : " hidden"
+                    }`}
+                >
                     {IS_DEMO_MODE ? (
                         <div className="space-y-4">
                             <div className="space-y-1">
@@ -156,15 +199,24 @@ const ProjectLoad: React.FC = () => {
                                 />
                             </div>
                             <div className="rounded-xl bg-white border border-swamp-100 p-5 flex flex-col justify-center">
-                                {activeTab === "zip" && (
-                                    <UploadForm onLoadingChange={setIsAnalyzing} />
+                                {showProgressPanel && source && (
+                                    <AnalysisProgressPanel
+                                        source={source}
+                                        label={label}
+                                        phase={phase}
+                                        progress={progress}
+                                        detail={detail}
+                                        onCancel={() => void cancelAnalysis()}
+                                    />
                                 )}
-                                {activeTab === "folder" && (
-                                    <FolderForm onLoadingChange={setIsAnalyzing} />
-                                )}
-                                {activeTab === "github" && (
-                                    <GitHubForm onLoadingChange={setIsAnalyzing} />
-                                )}
+                                <div
+                                    hidden={showProgressPanel}
+                                    className={showProgressPanel ? "hidden" : undefined}
+                                >
+                                    {activeTab === "zip" && <UploadForm />}
+                                    {activeTab === "folder" && <FolderForm />}
+                                    {activeTab === "github" && <GitHubForm />}
+                                </div>
                             </div>
                         </div>
                     )}

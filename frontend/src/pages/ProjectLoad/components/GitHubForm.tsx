@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import * as React from 'react'
-import { analyzeGitHubRepo } from '../../../services/api'
-import { useProjectAnalysis } from '../../../hooks/useProjectAnalysis'
+import { useAnalysisContext } from '../../../context/AnalysisContext'
 
 const GITHUB_URL_REGEX = /^(https?:\/\/)?(www\.)?github\.com\/[\w-]+\/[\w.-]+\/?$/
 
@@ -17,14 +16,17 @@ function isValidGitHubRepoUrl(url: string): boolean {
     )
 }
 
-interface GitHubFormProps {
-    onLoadingChange?: (isLoading: boolean) => void
-}
-
-export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
+export default function GitHubForm() {
     const [repoUrl, setRepoUrl] = useState('')
-    const { isLoading, errorMessage, setErrorMessage, clearError, runAnalysis } =
-        useProjectAnalysis({ onLoadingChange })
+    const [localError, setLocalError] = useState<string | null>(null)
+    const {
+        isRunning: isLoading,
+        errorMessage: apiError,
+        clearError,
+        startGitHubAnalysis,
+    } = useAnalysisContext()
+
+    const errorMessage = localError ?? apiError
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -32,11 +34,13 @@ export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
         if (!trimmed) return
 
         if (!isValidGitHubRepoUrl(trimmed)) {
-            setErrorMessage('Please enter a valid GitHub repository URL (e.g. https://github.com/owner/repo).')
+            setLocalError('Please enter a valid GitHub repository URL (e.g. https://github.com/owner/repo).')
             return
         }
 
-        await runAnalysis((signal) => analyzeGitHubRepo(trimmed, signal))
+        setLocalError(null)
+        clearError()
+        await startGitHubAnalysis(trimmed)
     }
 
     return (
@@ -55,6 +59,7 @@ export default function GitHubForm({ onLoadingChange }: GitHubFormProps) {
                     value={repoUrl}
                     disabled={isLoading}
                     onChange={(e) => {
+                        setLocalError(null)
                         clearError()
                         setRepoUrl(e.target.value)
                     }}

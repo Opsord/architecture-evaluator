@@ -71,13 +71,22 @@ public class OrchestratorService {
     }
 
     public ProjectAnalysisInstance orchestrateProjectAnalysis(String projectPath) throws IOException {
-        return orchestrateProjectAnalysis(projectPath, null);
+        return orchestrateProjectAnalysis(projectPath, null, AnalysisProgressListener.NOOP);
     }
 
     public ProjectAnalysisInstance orchestrateProjectAnalysis(
             String projectPath,
             GitMetadataDTO externalGitMetadata) throws IOException {
+        return orchestrateProjectAnalysis(projectPath, externalGitMetadata, AnalysisProgressListener.NOOP);
+    }
+
+    public ProjectAnalysisInstance orchestrateProjectAnalysis(
+            String projectPath,
+            GitMetadataDTO externalGitMetadata,
+            AnalysisProgressListener progressListener) throws IOException {
+        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
         logger.info("Starting orchestration for project");
+        listener.onProgress("SCANNING", 45, "Scanning project structure...");
 
         File rootDir = new File(projectPath);
         List<DetectedProject> detectedProjects = scannerService.detectProjects(rootDir);
@@ -97,12 +106,22 @@ public class OrchestratorService {
 
         List<ProjectAnalysisInstance> analyzedProjects = new ArrayList<>();
         IOException lastError = null;
-        for (DetectedProject detected : detectedProjects) {
+        int totalProjects = detectedProjects.size();
+        for (int index = 0; index < totalProjects; index++) {
+            DetectedProject detected = detectedProjects.get(index);
             Optional<LanguageAnalyzer> analyzer = findAnalyzer(detected.language());
             if (analyzer.isEmpty()) {
                 logger.warn("No analyzer registered for language {}", detected.language());
                 continue;
             }
+            String projectLabel = detected.relativePath() != null && !detected.relativePath().equals(".")
+                    ? detected.relativePath()
+                    : detected.language().name().toLowerCase() + " codebase";
+            int stageProgress = 55 + (int) Math.round((index * 38.0) / Math.max(1, totalProjects));
+            String detail = totalProjects > 1
+                    ? String.format("Analyzing %s (%d/%d)...", projectLabel, index + 1, totalProjects)
+                    : String.format("Analyzing %s...", projectLabel);
+            listener.onProgress("ANALYZING", stageProgress, detail);
             try {
                 ProjectAnalysisInstance result = analyzer.get().analyze(detected);
                 if (resolvedGitMetadata != null) {

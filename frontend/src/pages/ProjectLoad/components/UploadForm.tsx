@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import * as React from 'react'
-import { analyzeProjectUpload } from '../../../services/api'
-import { useProjectAnalysis } from '../../../hooks/useProjectAnalysis'
+import { useAnalysisContext } from '../../../context/AnalysisContext'
 
 const MAX_ARCHIVE_BYTES = 150 * 1024 * 1024
 const SUPPORTED_ARCHIVE_REGEX = /\.(zip|tar)$/i
 
-interface UploadFormProps {
-    onLoadingChange?: (isLoading: boolean) => void
-}
-
-export default function UploadForm({ onLoadingChange }: UploadFormProps) {
+export default function UploadForm() {
     const [file, setFile] = useState<File | null>(null)
-    const { isLoading, errorMessage, setErrorMessage, clearError, runAnalysis } =
-        useProjectAnalysis({ onLoadingChange })
+    const [localError, setLocalError] = useState<string | null>(null)
+    const {
+        isRunning: isLoading,
+        errorMessage: apiError,
+        clearError,
+        startUploadAnalysis,
+    } = useAnalysisContext()
+
+    const errorMessage = localError ?? apiError
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setLocalError(null)
         clearError()
         const selected = e.target.files?.[0] || null
         if (!selected) {
@@ -25,13 +28,13 @@ export default function UploadForm({ onLoadingChange }: UploadFormProps) {
         if (!SUPPORTED_ARCHIVE_REGEX.test(selected.name)) {
             setFile(null)
             e.target.value = ''
-            setErrorMessage('Unsupported archive format. Please select a .zip or .tar file.')
+            setLocalError('Unsupported archive format. Please select a .zip or .tar file.')
             return
         }
         if (selected.size > MAX_ARCHIVE_BYTES) {
             setFile(null)
             e.target.value = ''
-            setErrorMessage('The selected archive exceeds the 150 MB limit.')
+            setLocalError('The selected archive exceeds the 150 MB limit.')
             return
         }
         setFile(selected)
@@ -40,7 +43,8 @@ export default function UploadForm({ onLoadingChange }: UploadFormProps) {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         if (!file) return
-        await runAnalysis((signal) => analyzeProjectUpload(file, signal))
+        setLocalError(null)
+        await startUploadAnalysis(file)
     }
 
     return (

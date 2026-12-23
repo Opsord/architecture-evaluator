@@ -5,6 +5,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.ArchiveLimitExceededException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.GitHubDownloadException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.AnalysisJobService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.OrchestratorService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.ProjectIngestionService;
 import io.github.opsord.architecture_evaluator_backend.modules.config.GlobalExceptionHandler;
@@ -38,6 +39,9 @@ class OrchestratorControllerTest {
 
     @MockitoBean
     private ProjectIngestionService projectIngestionService;
+
+    @MockitoBean
+    private AnalysisJobService analysisJobService;
 
     @Autowired
     private MockMvc mockMvc;

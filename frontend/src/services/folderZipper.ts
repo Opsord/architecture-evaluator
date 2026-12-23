@@ -1,4 +1,4 @@
-import { zipSync } from "fflate";
+import { zip } from "fflate";
 
 const IGNORED_SEGMENTS = new Set([
     "node_modules",
@@ -106,9 +106,15 @@ export function filterFolderFiles(fileList: FileList | File[]): FilteredFolderSe
     };
 }
 
+export interface ZipFolderOptions {
+    signal?: AbortSignal;
+    onProgress?: (processed: number, total: number) => void;
+}
+
 export async function zipFolderFiles(
     folderName: string,
     analyzableFiles: File[],
+    options?: ZipFolderOptions,
 ): Promise<File> {
     if (analyzableFiles.length === 0) {
         throw new Error("No analyzable Java, TypeScript, or JavaScript files were found in this folder.");
@@ -116,20 +122,78 @@ export async function zipFolderFiles(
 
     const entries: Record<string, Uint8Array> = {};
     let totalBytes = 0;
+    const totalFiles = analyzableFiles.length;
+    const PROGRESS_FILE_INTERVAL = 20;
+    const PROGRESS_TIME_INTERVAL_MS = 50;
+    let lastProgressAt = 0;
+    let lastReported = 0;
 
-    for (const file of analyzableFiles) {
+    for (let i = 0; i < totalFiles; i++) {
+        if (options?.signal?.aborted) {
+            const abortError = new Error("Folder packaging cancelled.");
+            abortError.name = "AbortError";
+            throw abortError;
+        }
+        const file = analyzableFiles[i];
         const rel = ((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name)
             .replace(/\\/g, "/")
             .replace(/^\/+/, "");
-        const buffer = new Uint8Array(await file.arrayBuffer());
+        let buffer: Uint8Array;
+        try {
+            buffer = new Uint8Array(await file.arrayBuffer());
+        } catch (err: unknown) {
+            if (isGitMetadataFile(rel)) {
+                console.warn(`Skipping unreadable Git metadata file "${rel}":`, err);
+                continue;
+            }
+            const reason = err instanceof Error && err.message ? err.message : String(err);
+            throw new Error(
+                `Could not read "${rel}" (${reason}). Make sure the file is available locally and try selecting the folder again.`,
+            );
+        }
         totalBytes += buffer.byteLength;
         if (totalBytes > MAX_TOTAL_BYTES) {
             throw new Error("Selected folder exceeds the 140 MB browser packaging limit. Try the Desktop app for very large repositories.");
         }
         entries[rel] = buffer;
+
+        const processed = i + 1;
+        const now = Date.now();
+        if (
+            processed === totalFiles ||
+            processed % PROGRESS_FILE_INTERVAL === 0 ||
+            now - lastProgressAt >= PROGRESS_TIME_INTERVAL_MS
+        ) {
+            lastProgressAt = now;
+            lastReported = processed;
+            options?.onProgress?.(processed, totalFiles);
+        }
     }
 
-    const zipped = zipSync(entries, { level: 6 });
+    if (lastReported < totalFiles) {
+        options?.onProgress?.(totalFiles, totalFiles);
+    }
+
+    if (Object.keys(entries).length === 0) {
+        throw new Error("No analyzable Java, TypeScript, or JavaScript files were found in this folder.");
+    }
+
+    if (options?.signal?.aborted) {
+        const abortError = new Error("Folder packaging cancelled.");
+        abortError.name = "AbortError";
+        throw abortError;
+    }
+
+    const zipped = await new Promise<Uint8Array>((resolve, reject) => {
+        zip(entries, { level: 6 }, (err, data) => {
+            if (err) {
+                reject(err);
+                return;
+            }
+            resolve(data);
+        });
+    });
+
     const safeName = folderName.replace(/[^a-zA-Z0-9._-]/g, "_") || "project";
     const zipBytes = new Uint8Array(zipped.byteLength);
     zipBytes.set(zipped);

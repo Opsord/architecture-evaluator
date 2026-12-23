@@ -3,6 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { NavigationProvider } from '../context/NavigationContext'
 
+vi.mock('../context/ProjectContext', () => ({
+  useProjectContext: () => ({ setProjectData: vi.fn() }),
+}))
+
 vi.mock('../pages/Home', () => ({ default: () => <div>Home Page</div> }))
 vi.mock('../pages/ProjectLoad', () => ({ default: () => <div>ProjectLoad Page</div> }))
 vi.mock('../pages/Metrics', () => ({ default: () => <div>Metrics Page</div> }))

@@ -8,16 +8,20 @@ const {
   mockSetProjectData,
   mockSelectSavedProject,
   mockRemoveSavedProject,
-  mockAnalyzeUpload,
-  mockAnalyzeGitHub,
+  mockStartUploadJob,
+  mockStartGitHubJob,
+  mockGetJobStatus,
+  mockCancelJob,
   mockProjectState,
 } = vi.hoisted(() => ({
   mockSetCurrentPage: vi.fn(),
   mockSetProjectData: vi.fn(),
   mockSelectSavedProject: vi.fn(),
   mockRemoveSavedProject: vi.fn(),
-  mockAnalyzeUpload: vi.fn(),
-  mockAnalyzeGitHub: vi.fn(),
+  mockStartUploadJob: vi.fn(),
+  mockStartGitHubJob: vi.fn(),
+  mockGetJobStatus: vi.fn(),
+  mockCancelJob: vi.fn(),
   mockProjectState: {
     savedProjects: [] as Array<{ id: string; name: string; classCount: number; savedAt: number; isSample?: boolean }>,
     activeProjectId: null as string | null,
@@ -25,7 +29,7 @@ const {
 }))
 
 vi.mock('../../context/NavigationContext', () => ({
-  useNavigation: () => ({ setCurrentPage: mockSetCurrentPage }),
+  useNavigation: () => ({ currentPage: 'load', setCurrentPage: mockSetCurrentPage }),
 }))
 
 vi.mock('../../context/ProjectContext', () => ({
@@ -38,13 +42,25 @@ vi.mock('../../context/ProjectContext', () => ({
 }))
 
 vi.mock('../../services/api', () => ({
-  analyzeProjectUpload: mockAnalyzeUpload,
-  analyzeGitHubRepo: mockAnalyzeGitHub,
+  startProjectUploadJob: mockStartUploadJob,
+  startGitHubRepoJob: mockStartGitHubJob,
+  startLocalProjectJob: vi.fn(),
+  getAnalysisJobStatus: mockGetJobStatus,
+  cancelAnalysisJob: mockCancelJob,
   extractApiErrorMessage: () => 'API Error',
   isRequestCanceled: () => false,
 }))
 
+import { AnalysisProvider } from '../../context/AnalysisContext'
 import ProjectLoad from './index'
+
+function renderProjectLoad() {
+  return render(
+    <AnalysisProvider>
+      <ProjectLoad />
+    </AnalysisProvider>,
+  )
+}
 
 describe('ProjectLoad page & forms', () => {
   beforeEach(() => {
@@ -55,10 +71,31 @@ describe('ProjectLoad page & forms', () => {
 
   it('validates and submits UploadForm and GitHubForm', async () => {
     const user = userEvent.setup()
-    mockAnalyzeUpload.mockResolvedValueOnce({ data: makeProjectDTO() })
-    mockAnalyzeGitHub.mockResolvedValueOnce({ data: makeProjectDTO() })
+    mockStartUploadJob.mockResolvedValueOnce({ data: { jobId: 'job-upload-1' } })
+    mockStartGitHubJob.mockResolvedValueOnce({ data: { jobId: 'job-gh-1' } })
+    mockGetJobStatus
+      .mockResolvedValueOnce({
+        data: {
+          jobId: 'job-upload-1',
+          status: 'COMPLETED',
+          stage: 'COMPLETED',
+          progress: 100,
+          detail: 'Analysis complete',
+          result: makeProjectDTO(),
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          jobId: 'job-gh-1',
+          status: 'COMPLETED',
+          stage: 'COMPLETED',
+          progress: 100,
+          detail: 'Analysis complete',
+          result: makeProjectDTO(),
+        },
+      })
 
-    render(<ProjectLoad />)
+    renderProjectLoad()
     expect(screen.getByText('No saved workspaces')).toBeInTheDocument()
 
     // UploadForm: invalid extension
@@ -80,7 +117,11 @@ describe('ProjectLoad page & forms', () => {
     const goodFile = new File(['zip'], 'app.zip', { type: 'application/zip' })
     fireEvent.change(fileInput, { target: { files: [goodFile] } })
     await user.click(screen.getByRole('button', { name: 'Analyze project' }))
-    await waitFor(() => expect(mockAnalyzeUpload).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockStartUploadJob).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockSetProjectData).toHaveBeenCalledTimes(1))
+
+    // Wait for completion transition back to idle
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
 
     // Switch to GitHub tab
     await user.click(screen.getByLabelText(/Get from GitHub/i))
@@ -93,9 +134,11 @@ describe('ProjectLoad page & forms', () => {
     await user.clear(repoInput)
     await user.type(repoInput, 'https://github.com/Opsord/architecture-evaluator')
     await user.click(screen.getByRole('button', { name: 'Clone and Analyze' }))
-    await waitFor(() => expect(mockAnalyzeGitHub).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockStartGitHubJob).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockSetProjectData).toHaveBeenCalledTimes(2))
 
     // Switch back to zip tab & toggle New Analysis panel
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
     await user.click(screen.getByLabelText(/Upload project archive/i))
     await user.click(screen.getByRole('button', { name: /New Analysis|Run Locally/i }))
   })
@@ -110,7 +153,7 @@ describe('ProjectLoad page & forms', () => {
     mockSelectSavedProject.mockResolvedValue(undefined)
     mockRemoveSavedProject.mockResolvedValue(undefined)
 
-    render(<ProjectLoad />)
+    renderProjectLoad()
     expect(screen.getByText('Project One')).toBeInTheDocument()
     expect(screen.getByText('Project Two')).toBeInTheDocument()
 
@@ -124,5 +167,44 @@ describe('ProjectLoad page & forms', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Project Two' }))
     expect(mockRemoveSavedProject).toHaveBeenCalledWith('p2')
+  })
+
+  it('keeps FolderForm file input mounted (hidden) while analysis progress panel is active', async () => {
+    const user = userEvent.setup()
+    mockStartUploadJob.mockResolvedValueOnce({ data: { jobId: 'job-folder-1' } })
+    mockGetJobStatus.mockResolvedValue({
+      data: {
+        jobId: 'job-folder-1',
+        status: 'RUNNING',
+        stage: 'SCANNING',
+        progress: 30,
+        detail: 'Scanning project...',
+      },
+    })
+    mockCancelJob.mockResolvedValueOnce(undefined)
+
+    const { container } = renderProjectLoad()
+
+    await user.click(screen.getByLabelText(/Local folder/i))
+    const folderInput = container.querySelector('#project-folder-input') as HTMLInputElement
+    expect(folderInput).not.toBeNull()
+
+    const sourceFile = new File(['export const a = 1;'], 'index.ts', { type: 'text/plain' })
+    Object.defineProperty(sourceFile, 'webkitRelativePath', {
+      value: 'my-folder/src/index.ts',
+      configurable: true,
+    })
+
+    fireEvent.change(folderInput, { target: { files: [sourceFile] } })
+    await user.click(screen.getByRole('button', { name: 'Analyze folder' }))
+
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+    // The input remains in the DOM (hidden) so Chromium keeps disk file handles valid
+    expect(container.querySelector('#project-folder-input')).toBe(folderInput)
+    expect(folderInput.closest('[hidden]')).not.toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /Cancel/i }))
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
+    expect(folderInput.closest('[hidden]')).toBeNull()
   })
 })

@@ -1,29 +1,30 @@
 import { useRef, useState } from "react";
 import * as React from "react";
 import { FiFolder } from "react-icons/fi";
-import { analyzeLocalProject, analyzeProjectUpload } from "../../../services/api";
+import { useAnalysisContext } from "../../../context/AnalysisContext";
 import { isDesktopRuntime, pickLocalProjectFolder } from "../../../services/desktopRuntime";
-import { filterFolderFiles, zipFolderFiles } from "../../../services/folderZipper";
+import { filterFolderFiles } from "../../../services/folderZipper";
 import type { FilteredFolderSelection } from "../../../services/folderZipper";
-import { useProjectAnalysis } from "../../../hooks/useProjectAnalysis";
 
-interface FolderFormProps {
-    onLoadingChange?: (isLoading: boolean) => void;
-}
-
-export default function FolderForm({ onLoadingChange }: FolderFormProps) {
+export default function FolderForm() {
     const isDesktop = isDesktopRuntime();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [desktopPath, setDesktopPath] = useState<string | null>(null);
     const [webSelection, setWebSelection] = useState<FilteredFolderSelection | null>(null);
-    const [isPacking, setIsPacking] = useState(false);
+    const [localError, setLocalError] = useState<string | null>(null);
 
-    const { isLoading, errorMessage, setErrorMessage, clearError, runAnalysis } =
-        useProjectAnalysis({ onLoadingChange });
+    const {
+        isRunning: busy,
+        errorMessage: apiError,
+        clearError,
+        startDesktopFolderAnalysis,
+        startWebFolderAnalysis,
+    } = useAnalysisContext();
 
-    const busy = isLoading || isPacking;
+    const errorMessage = localError ?? apiError;
 
     const handleDesktopPick = async () => {
+        setLocalError(null);
         clearError();
         try {
             const picked = await pickLocalProjectFolder();
@@ -31,13 +32,14 @@ export default function FolderForm({ onLoadingChange }: FolderFormProps) {
                 setDesktopPath(picked);
             }
         } catch (err: unknown) {
-            setErrorMessage(
+            setLocalError(
                 err instanceof Error ? err.message : "Could not open the folder selector.",
             );
         }
     };
 
     const handleWebFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setLocalError(null);
         clearError();
         const files = e.target.files;
         if (!files || files.length === 0) {
@@ -47,7 +49,7 @@ export default function FolderForm({ onLoadingChange }: FolderFormProps) {
         const filtered = filterFolderFiles(files);
         if (filtered.analyzableFiles.length === 0) {
             setWebSelection(null);
-            setErrorMessage(
+            setLocalError(
                 "No analyzable Java, TypeScript, or JavaScript files were found in that folder.",
             );
             return;
@@ -57,28 +59,16 @@ export default function FolderForm({ onLoadingChange }: FolderFormProps) {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setLocalError(null);
+        clearError();
         if (isDesktop) {
             if (!desktopPath) return;
-            await runAnalysis((signal) => analyzeLocalProject(desktopPath, signal));
+            await startDesktopFolderAnalysis(desktopPath);
             return;
         }
 
         if (!webSelection) return;
-        setIsPacking(true);
-        clearError();
-        try {
-            const zipFile = await zipFolderFiles(
-                webSelection.folderName,
-                webSelection.analyzableFiles,
-            );
-            setIsPacking(false);
-            await runAnalysis((signal) => analyzeProjectUpload(zipFile, signal));
-        } catch (err: unknown) {
-            setIsPacking(false);
-            setErrorMessage(
-                err instanceof Error ? err.message : "Failed to prepare folder for analysis.",
-            );
-        }
+        await startWebFolderAnalysis(webSelection);
     };
 
     const canSubmit = isDesktop ? Boolean(desktopPath) : Boolean(webSelection);
@@ -165,7 +155,7 @@ export default function FolderForm({ onLoadingChange }: FolderFormProps) {
                         : "bg-gradient-to-r from-primary to-bright-turquoise-400 cursor-pointer shadow-lg hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0"
                 }`}
             >
-                {isPacking ? "Preparing folder..." : isLoading ? "Analyzing..." : "Analyze folder"}
+                {busy ? "Analyzing..." : "Analyze folder"}
             </button>
         </form>
     );

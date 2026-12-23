@@ -45,9 +45,90 @@ export const analyzeLocalProject = (
         signal,
     })
 
+export type AnalysisJobStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
+
+export type AnalysisJobStage =
+    | 'QUEUED'
+    | 'DOWNLOADING'
+    | 'EXTRACTING'
+    | 'SCANNING'
+    | 'ANALYZING'
+    | 'COMPLETED'
+    | 'FAILED'
+    | 'CANCELLED'
+
+export interface AnalysisJobStatusDTO {
+    jobId: string
+    status: AnalysisJobStatus
+    stage: AnalysisJobStage
+    progress: number
+    detail: string
+    result?: ProjectAnalysisDTO | null
+    error?: string | null
+}
+
+export interface UploadProgressInfo {
+    loaded: number
+    total?: number
+    percent: number
+}
+
+export const startProjectUploadJob = (
+    file: File,
+    options?: {
+        signal?: AbortSignal
+        onUploadProgress?: (info: UploadProgressInfo) => void
+    },
+): Promise<{ data: { jobId: string } }> => {
+    const formData = new FormData()
+    formData.append('project', file)
+
+    return api.post('/jobs/analyze-upload', formData, {
+        signal: options?.signal,
+        onUploadProgress: (event) => {
+            const total = event.total ?? file.size
+            const percent = total > 0 ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0
+            options?.onUploadProgress?.({
+                loaded: event.loaded,
+                total,
+                percent,
+            })
+        },
+    })
+}
+
+export const startGitHubRepoJob = (
+    repoUrl: string,
+    signal?: AbortSignal,
+): Promise<{ data: { jobId: string } }> =>
+    api.post('/jobs/analyze-github', null, {
+        params: { repoUrl },
+        signal,
+    })
+
+export const startLocalProjectJob = (
+    projectPath: string,
+    signal?: AbortSignal,
+): Promise<{ data: { jobId: string } }> =>
+    api.post('/jobs/analyze', null, {
+        params: { projectPath },
+        signal,
+    })
+
+export const getAnalysisJobStatus = (
+    jobId: string,
+    signal?: AbortSignal,
+): Promise<{ data: AnalysisJobStatusDTO }> =>
+    api.get(`/jobs/${encodeURIComponent(jobId)}`, { signal })
+
+export const cancelAnalysisJob = async (jobId: string): Promise<void> => {
+    await api.delete(`/jobs/${encodeURIComponent(jobId)}`)
+}
+
 export function isRequestCanceled(error: unknown): boolean {
     return (
         axios.isCancel(error) ||
+        (error instanceof Error && error.name === 'AbortError') ||
         (typeof error === 'object' &&
             error !== null &&
             'code' in error &&
