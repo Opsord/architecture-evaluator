@@ -1,5 +1,6 @@
 package io.github.opsord.architecture_evaluator_backend.modules.orchestrator;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.OrchestratorService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.parts.JavaFileType;
@@ -15,7 +16,9 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.parser.servic
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.file_instance.FileInstanceService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.file_instance.package_part.PackageService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.HexagonalRole;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ImportCategory;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.RoleSource;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.ClassAnalysisService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.FileAnalysisService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
@@ -36,6 +39,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -347,6 +351,149 @@ class DomainPipelineIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(5, formatUserMethod.getMethodMetrics().getMcCabeComplexity());
+    }
+
+    @Test
+    void hexagonalProjectReportsRoleReasonAndFilePath(@TempDir Path tempDir) throws IOException {
+        write(tempDir.resolve("pom.xml"), """
+                <project>
+                  <groupId>com.acme.orders</groupId>
+                  <artifactId>orders-service</artifactId>
+                  <version>1.0.0</version>
+                </project>
+                """);
+
+        Path base = tempDir.resolve("src/main/java/com/acme/orders");
+        write(base.resolve("domain/services/PricingService.java"), """
+                package com.acme.orders.domain.services;
+
+                public class PricingService {
+                    public long total(long unitPrice, int quantity) {
+                        return unitPrice * quantity;
+                    }
+                }
+                """);
+
+        write(base.resolve("application/dto/OrderDto.java"), """
+                package com.acme.orders.application.dto;
+                import io.swagger.v3.oas.annotations.media.Schema;
+
+                @Schema(description = "Order")
+                public record OrderDto(Long id, long total) {}
+                """);
+
+        write(base.resolve("application/ports/output/OrderStorePort.java"), """
+                package com.acme.orders.application.ports.output;
+                import com.acme.orders.application.dto.OrderDto;
+
+                public interface OrderStorePort {
+                    void save(OrderDto order);
+                }
+                """);
+
+        write(base.resolve("application/services/CreateOrderUseCase.java"), """
+                package com.acme.orders.application.services;
+                import com.acme.orders.application.dto.OrderDto;
+                import com.acme.orders.application.ports.output.OrderStorePort;
+                import com.acme.orders.domain.services.PricingService;
+                import org.springframework.stereotype.Service;
+
+                @Service
+                public class CreateOrderUseCase {
+                    private final OrderStorePort store;
+                    private final PricingService pricing;
+
+                    public CreateOrderUseCase(OrderStorePort store, PricingService pricing) {
+                        this.store = store;
+                        this.pricing = pricing;
+                    }
+
+                    public void create(Long id) {
+                        store.save(new OrderDto(id, pricing.total(10, 2)));
+                    }
+                }
+                """);
+
+        write(base.resolve("application/listeners/OrderRequestedListener.java"), """
+                package com.acme.orders.application.listeners;
+                import com.acme.orders.application.services.CreateOrderUseCase;
+                import org.springframework.kafka.annotation.KafkaListener;
+                import org.springframework.stereotype.Component;
+
+                @Component
+                public class OrderRequestedListener {
+                    private final CreateOrderUseCase useCase;
+
+                    public OrderRequestedListener(CreateOrderUseCase useCase) {
+                        this.useCase = useCase;
+                    }
+
+                    @KafkaListener(topics = "orders")
+                    public void onOrderRequested(Long id) {
+                        useCase.create(id);
+                    }
+                }
+                """);
+
+        write(base.resolve("infrastructure/adapters/output/persistence/JpaOrderAdapter.java"), """
+                package com.acme.orders.infrastructure.adapters.output.persistence;
+                import com.acme.orders.application.dto.OrderDto;
+                import com.acme.orders.application.ports.output.OrderStorePort;
+                import jakarta.persistence.EntityManager;
+                import org.springframework.stereotype.Component;
+
+                @Component
+                public class JpaOrderAdapter implements OrderStorePort {
+                    private final EntityManager entityManager;
+
+                    public JpaOrderAdapter(EntityManager entityManager) {
+                        this.entityManager = entityManager;
+                    }
+
+                    @Override
+                    public void save(OrderDto order) {
+                        entityManager.persist(order);
+                    }
+                }
+                """);
+
+        ProjectAnalysisInstance result = orchestratorService.orchestrateProjectAnalysis(tempDir.toString());
+
+        assertRole(result, "domain/services/PricingService",
+                HexagonalRole.DOMAIN, RoleSource.EXPLICIT_LAYER, "domain");
+        assertRole(result, "application/services/CreateOrderUseCase",
+                HexagonalRole.APPLICATION, RoleSource.EXPLICIT_LAYER, "application");
+        assertRole(result, "application/dto/OrderDto",
+                HexagonalRole.APPLICATION, RoleSource.EXPLICIT_LAYER, "application");
+        assertRole(result, "application/listeners/OrderRequestedListener",
+                HexagonalRole.DRIVING_ADAPTER, RoleSource.ANNOTATION, "@KafkaListener");
+        assertRole(result, "application/ports/output/OrderStorePort",
+                HexagonalRole.OUTBOUND_PORT, RoleSource.GRAPH, "implemented by driven adapter");
+        assertRole(result, "infrastructure/adapters/output/persistence/JpaOrderAdapter",
+                HexagonalRole.DRIVEN_ADAPTER, RoleSource.EXPLICIT_LAYER, "output");
+
+        String json = new ObjectMapper().writeValueAsString(result);
+        assertTrue(json.contains("\"roleSource\":\"EXPLICIT_LAYER\""));
+        assertFalse(json.contains("methodAnnotations"));
+    }
+
+    private void assertRole(
+            ProjectAnalysisInstance result,
+            String relativeType,
+            HexagonalRole role,
+            RoleSource source,
+            String evidence) {
+        String fqn = "com.acme.orders." + relativeType.replace('/', '.');
+        ProcessedClassInstance pci = Stream.of(result.getServices(), result.getOtherClasses())
+                .flatMap(List::stream)
+                .filter(p -> fqn.equals(p.getClassInstance().getQualifiedName()))
+                .findFirst()
+                .orElseThrow();
+        var signals = pci.getClassAnalysisInstance().getArchitecturalSignals();
+        assertEquals(role, signals.getHexagonalRole(), fqn);
+        assertEquals(source, signals.getRoleSource(), fqn);
+        assertEquals(evidence, signals.getRoleEvidence(), fqn);
+        assertEquals("src/main/java/com/acme/orders/" + relativeType + ".java", pci.getFilePath());
     }
 
     private void write(Path path, String content) throws IOException {

@@ -46,6 +46,22 @@ describe('layouts shared utilities', () => {
     expect(isHexagonalViolation(ring(1, 'APPLICATION'), ring(0, 'DOMAIN'))).toBe(true)
   })
 
+  it('never reports violations for UNKNOWN roles and honours inbound ports declared in Domain', () => {
+    const domain = { ringIndex: 0 as const, ringLabel: 'Domain', role: 'DOMAIN' as const, isPort: false }
+    const unknown = { ringIndex: 0 as const, ringLabel: 'Domain', role: 'UNKNOWN' as const, isPort: false }
+    const application = { ringIndex: 1 as const, ringLabel: 'Application', role: 'APPLICATION' as const, isPort: false }
+    const adapter = { ringIndex: 3 as const, ringLabel: 'Adapters', role: 'DRIVEN_ADAPTER' as const, isPort: false }
+    const inboundPort = { ringIndex: 2 as const, ringLabel: 'Ports', role: 'INBOUND_PORT' as const, isPort: true }
+
+    expect(isHexagonalViolation(adapter, unknown)).toBe(false)
+    expect(isHexagonalViolation(application, unknown)).toBe(false)
+    expect(isHexagonalViolation(unknown, domain)).toBe(false)
+
+    expect(isHexagonalViolation({ ...inboundPort, explicitLayer: 'DOMAIN' }, domain)).toBe(false)
+    expect(isHexagonalViolation({ ...inboundPort, explicitLayer: 'APPLICATION' }, domain)).toBe(true)
+    expect(isHexagonalViolation(inboundPort, domain)).toBe(true)
+  })
+
   it('evaluates reverse layer violations across production tiers and ignores neutral layers', () => {
     const ctrl = { tierIndex: 0 as const, tierLabel: 'Controllers' }
     const svc = { tierIndex: 1 as const, tierLabel: 'Services' }
@@ -121,6 +137,22 @@ describe('layouts shared utilities', () => {
     expect(
       inferHexagonalRole(makeUnit({ packageName: 'com.acme.domain.model', layerAnnotation: LayerAnnotation.OTHER })),
     ).toBe('DOMAIN')
+  })
+
+  it('keeps backend UNKNOWN roles and falls back to UNKNOWN when nothing suggests Domain', () => {
+    expect(
+      inferHexagonalRole(makeUnit({ packageName: 'com.acme.services', hexagonalRole: 'UNKNOWN' })),
+    ).toBe('UNKNOWN')
+    expect(
+      inferHexagonalRole(makeUnit({ packageName: 'com.acme.util', layerAnnotation: LayerAnnotation.OTHER })),
+    ).toBe('UNKNOWN')
+    for (const segment of ['domain', 'model', 'models', 'core', 'entity', 'entities', 'valueobject']) {
+      expect(
+        inferHexagonalRole(
+          makeUnit({ packageName: `com.acme.${segment}`, layerAnnotation: LayerAnnotation.OTHER }),
+        ),
+      ).toBe('DOMAIN')
+    }
   })
 
   it('handles display names, unique ids, package prefixes, cube sizes and bounds', () => {
@@ -284,6 +316,60 @@ describe('scene layout engines & default layout suggestion', () => {
 
     const wrappedLayers = computeSceneLayout(multiMod, 'layers')
     expect(wrappedLayers.cubes.length).toBeGreaterThanOrEqual(20)
+  })
+
+  it('draws UNKNOWN classes in ring 0 without relabelling them, with and without sectors', () => {
+    const unknownIn = (packageName: string, name: string) =>
+      makeUnit({ name, packageName, layerAnnotation: LayerAnnotation.OTHER, hexagonalRole: 'UNKNOWN' })
+    const onlyOthers = (otherClasses: ReturnType<typeof makeUnit>[]) =>
+      makeProjectDTO({
+        controllers: [],
+        services: [],
+        repositories: [],
+        entities: [],
+        documents: [],
+        otherClasses,
+        testClasses: [],
+      })
+
+    const withSectors = computeSceneLayout(
+      onlyOthers([unknownIn('com.acme.orders', 'Alpha'), unknownIn('com.acme.billing', 'Beta')]),
+      'concentric',
+    )
+    expect(withSectors.sectors?.length).toBe(2)
+
+    const withoutSectors = computeSceneLayout(
+      onlyOthers([unknownIn('com.acme.orders', 'Alpha'), unknownIn('com.acme.orders', 'Beta')]),
+      'concentric',
+    )
+    expect(withoutSectors.sectors).toEqual([])
+
+    for (const layout of [withSectors, withoutSectors]) {
+      expect(layout.cubes.map((c) => c.displayName).sort()).toEqual(['Alpha', 'Beta'])
+      for (const cube of layout.cubes) {
+        expect(layout.ringByCubeId[cube.id]).toMatchObject({ ringIndex: 0, role: 'UNKNOWN' })
+      }
+      expect(layout.rings[0].classCount).toBe(2)
+    }
+  })
+
+  it('copies the explicit layer of each class to its ring info', () => {
+    const layout = computeSceneLayout(
+      makeProjectDTO({
+        otherClasses: [
+          makeUnit({
+            name: 'PricePort',
+            packageName: 'com.acme.shop.domain.ports.in',
+            layerAnnotation: LayerAnnotation.OTHER,
+            javaFileType: JavaFileType.INTERFACE,
+            hexagonalRole: 'INBOUND_PORT',
+            explicitLayer: 'DOMAIN',
+          }),
+        ],
+      }),
+      'concentric',
+    )
+    expect(layout.ringByCubeId['com.acme.shop.domain.ports.in.PricePort'].explicitLayer).toBe('DOMAIN')
   })
 
   it('suggests appropriate default layout for empty, hexagonal, layered and codeCity projects', () => {

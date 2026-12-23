@@ -7,4 +7,5 @@ import lombok.Data;
 public class ProcessedClassInstance {
     private ClassInstance classInstance;
     private ClassAnalysisInstance classAnalysisInstance;
+    private String filePath; // relative to the project root, always with '/'
 }

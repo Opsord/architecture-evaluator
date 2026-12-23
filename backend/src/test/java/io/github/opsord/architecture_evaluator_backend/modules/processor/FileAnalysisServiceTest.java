@@ -120,4 +120,21 @@ class FileAnalysisServiceTest {
         assertEquals(4, result.get(0).getClassAnalysisInstance().getClassCount());
         assertEquals(1, result.get(0).getClassAnalysisInstance().getInterfaceCount());
     }
+
+    @Test
+    void filePathIsCopiedWithForwardSlashes() {
+        ClassInstance cls = new ClassInstance();
+        cls.setJavaFileType(JavaFileType.CLASS);
+        FileInstance fileInstance = new FileInstance();
+        fileInstance.setFilePath("src\\main\\java\\com\\acme\\Order.java");
+        fileInstance.setClasses(List.of(cls));
+
+        when(classAnalysisService.analyseClassInstance(any(), any()))
+                .thenAnswer(inv -> new ClassAnalysisInstance());
+
+        assertEquals("src/main/java/com/acme/Order.java", fileAnalysisService
+                .analyseFileInstance(fileInstance, "com.acme", Optional.empty()).get(0).getFilePath());
+        assertEquals("src/main/java/com/acme/Order.java", fileAnalysisService
+                .analyseNodeFileInstance(fileInstance, Optional.empty()).get(0).getFilePath());
+    }
 }

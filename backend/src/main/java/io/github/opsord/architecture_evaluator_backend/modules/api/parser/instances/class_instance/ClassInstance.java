@@ -1,5 +1,6 @@
 package io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.parts.*;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.parts.method.MethodInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.class_instance.parts.method.parts.statement.StatementInstance;
@@ -22,6 +23,10 @@ public class ClassInstance {
 
     // --- Annotations on the type ---
     private List<String> annotations;     // @Entity, @RestController...
+
+    // --- Annotations on its methods (role evidence only, not part of the JSON payload) ---
+    @JsonIgnore
+    private List<String> methodAnnotations; // @KafkaListener...
 
     // --- Members ---
     private List<ConstructorInstance> constructors;

@@ -1,5 +1,5 @@
 import type { ProjectAnalysisDTO } from "../../../../../types/ProjectAnalysisInstance.ts";
-import type { HexagonalRole } from "../../../../../types/analysis/ArchitecturalSignals.ts";
+import type { HexagonalLayer, HexagonalRole } from "../../../../../types/analysis/ArchitecturalSignals.ts";
 import type { CompUnitVisual } from "../CompUnitsScene.tsx";
 
 export type SceneLayoutMode = "layers" | "concentric" | "codeCity";
@@ -91,6 +91,7 @@ export interface CubeRingInfo {
     ringLabel: string;
     role: HexagonalRole;
     isPort: boolean;
+    explicitLayer?: HexagonalLayer | null;
 }
 
 export interface SceneBounds {

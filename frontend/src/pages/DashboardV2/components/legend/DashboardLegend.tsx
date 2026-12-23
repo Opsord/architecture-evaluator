@@ -19,7 +19,7 @@ const lineLegend = [
     },
     {
         label: "Violation",
-        sublabel: "Outward ring (Hexagonal) / Reverse tier (Layers)",
+        sublabel: "Outward ring (Hexagonal) / Reverse tier (Layers). External dependencies appear only in the report.",
         color: "#e53935",
     },
 ];

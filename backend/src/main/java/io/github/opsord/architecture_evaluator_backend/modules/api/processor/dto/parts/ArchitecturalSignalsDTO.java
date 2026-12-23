@@ -7,4 +7,7 @@ public class ArchitecturalSignalsDTO {
     private HexagonalRole hexagonalRole;
     private boolean domainPure;
     private boolean port;
+    private HexagonalLayer explicitLayer;
+    private RoleSource roleSource;
+    private String roleEvidence;
 }

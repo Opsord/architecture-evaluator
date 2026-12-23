@@ -110,6 +110,10 @@ export function isHexagonalViolation(
     if (!sourceRing || !targetRing) {
         return false;
     }
+    // Unclassified classes are drawn in ring 0 but are not evaluated.
+    if (sourceRing.role === "UNKNOWN" || targetRing.role === "UNKNOWN") {
+        return false;
+    }
     // Dependency rule: target depends on source.
     // Ring 3 (Adapters): may depend on any ring.
     if (targetRing.ringIndex === 3) {
@@ -123,11 +127,14 @@ export function isHexagonalViolation(
     if (targetRing.ringIndex === 1) {
         return sourceRing.ringIndex === 3;
     }
-    // Ring 0 (Domain): may depend on Domain (0) or Outbound/generic Ports, NOT Inbound Ports, Application (1), or Adapters (3).
+    // Ring 0 (Domain): may depend on Domain (0), Outbound/generic Ports, or Inbound Ports declared in Domain, NOT other Inbound Ports, Application (1), or Adapters (3).
     if (sourceRing.ringIndex === 0) {
         return false;
     }
-    if (sourceRing.ringIndex === 2 && sourceRing.role !== "INBOUND_PORT") {
+    if (
+        sourceRing.ringIndex === 2 &&
+        (sourceRing.role !== "INBOUND_PORT" || sourceRing.explicitLayer === "DOMAIN")
+    ) {
         return false;
     }
     return true;
@@ -511,6 +518,10 @@ export function resolveModuleScope(
     };
 }
 
+/**
+ * The backend is the source of truth for roles, including `UNKNOWN`. The package heuristic below is
+ * only a legacy path for analyses saved before the backend sent roles; do not add new rules to it.
+ */
 export function inferHexagonalRole(
     unit: ProcessedClassInstance,
     forceTesting = false,
@@ -525,7 +536,7 @@ export function inferHexagonalRole(
     }
 
     const backendRole = unit.classAnalysisInstance?.architecturalSignals?.hexagonalRole;
-    if (backendRole && backendRole !== "UNKNOWN") {
+    if (backendRole) {
         return backendRole;
     }
 
@@ -606,7 +617,18 @@ export function inferHexagonalRole(
     ) {
         return "APPLICATION";
     }
-    return "DOMAIN";
+    if (
+        segments.has("domain") ||
+        segments.has("model") ||
+        segments.has("models") ||
+        segments.has("core") ||
+        segments.has("entity") ||
+        segments.has("entities") ||
+        segments.has("valueobject")
+    ) {
+        return "DOMAIN";
+    }
+    return "UNKNOWN";
 }
 
 export function sanitizeSizeTuple(size: [number, number, number]): [number, number, number] {

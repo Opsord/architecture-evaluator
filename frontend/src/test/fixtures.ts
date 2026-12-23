@@ -1,6 +1,7 @@
 import type { ProjectAnalysisDTO } from '../types/ProjectAnalysisInstance'
 import type { ProcessedClassInstance } from '../types/ProcessedClassInstance'
-import type { HexagonalRole } from '../types/analysis/ArchitecturalSignals'
+import type { HexagonalLayer, HexagonalRole, RoleSource } from '../types/analysis/ArchitecturalSignals'
+import type { ImportCategory } from '../types/analysis/ImportCategory'
 import { JavaFileType } from '../types/class/JavaFileType'
 import { LayerAnnotation } from '../types/class/LayerAnnotation'
 
@@ -21,6 +22,14 @@ export interface UnitFixtureOptions {
   cyclomaticComplexity?: number
   cohesion?: number
   hexagonalRole?: HexagonalRole
+  domainPure?: boolean
+  explicitLayer?: HexagonalLayer
+  roleSource?: RoleSource
+  roleEvidence?: string
+  annotations?: string[]
+  superClasses?: string[]
+  classifiedDependencies?: Partial<Record<ImportCategory, string[]>>
+  filePath?: string
   isTest?: boolean
 }
 
@@ -29,6 +38,11 @@ export function makeUnit(opts: UnitFixtureOptions = {}): ProcessedClassInstance 
   const packageName = opts.packageName ?? 'com.acme.demo.service'
   const qualifiedName = opts.qualifiedName ?? (packageName ? `${packageName}.${name}` : name)
   const methodsCount = opts.methodsCount ?? 2
+  const hasSignals =
+    opts.hexagonalRole !== undefined ||
+    opts.domainPure !== undefined ||
+    opts.explicitLayer !== undefined ||
+    opts.roleSource !== undefined
 
   return {
     classInstance: {
@@ -41,6 +55,7 @@ export function makeUnit(opts: UnitFixtureOptions = {}): ProcessedClassInstance 
       classDependencies: opts.classDependencies ?? [],
       dependentClasses: opts.dependentClasses ?? [],
       implementedInterfaces: opts.implementedInterfaces ?? [],
+      superClasses: opts.superClasses ?? [],
       methods: Array.from({ length: methodsCount }, (_, idx) => ({
         name: `method${idx}`,
         returnType: 'void',
@@ -51,7 +66,7 @@ export function makeUnit(opts: UnitFixtureOptions = {}): ProcessedClassInstance 
       })),
       constructors: [],
       variables: [],
-      annotations: [],
+      annotations: opts.annotations ?? [],
       imports: [],
     },
     classAnalysisInstance: {
@@ -72,12 +87,18 @@ export function makeUnit(opts: UnitFixtureOptions = {}): ProcessedClassInstance 
         lcom5: opts.cohesion ?? 0.2,
         lcom5Applicable: true,
       },
-      architecturalSignals: opts.hexagonalRole
+      classifiedDependencies: opts.classifiedDependencies,
+      architecturalSignals: hasSignals
         ? {
             hexagonalRole: opts.hexagonalRole,
+            domainPure: opts.domainPure,
+            explicitLayer: opts.explicitLayer,
+            roleSource: opts.roleSource,
+            roleEvidence: opts.roleEvidence,
           }
         : undefined,
     },
+    filePath: opts.filePath,
   } as unknown as ProcessedClassInstance
 }
 

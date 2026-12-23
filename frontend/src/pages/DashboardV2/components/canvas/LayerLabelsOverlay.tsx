@@ -13,7 +13,13 @@ import {
     formatViolationReportJson,
     formatViolationReportMarkdown,
 } from "./layouts/index.ts";
-import type { ViolationReport } from "./layouts/index.ts";
+import type { ViolationReport, ViolationSeverity } from "./layouts/index.ts";
+
+const SEVERITY_CHIP_CLASSES: Record<ViolationSeverity, string> = {
+    HIGH: "bg-red-100 text-red-800 border-red-200",
+    MEDIUM: "bg-orange-100 text-orange-800 border-orange-200",
+    LOW: "bg-yellow-100 text-yellow-800 border-yellow-200",
+};
 
 export interface LayerLabelItem {
     key?: string;
@@ -76,6 +82,24 @@ function downloadTextFile(content: string, filename: string, mimeType: string): 
         URL.revokeObjectURL(url);
     }, 1000);
 }
+
+const ReportNotices: React.FC<{ report: ViolationReport }> = ({ report }) => {
+    const unclassified = report.coverage?.unclassified ?? 0;
+    return (
+        <>
+            {unclassified > 0 && (
+                <div className="text-[11px] text-swamp-600 tabular-nums">
+                    {`${unclassified} unclassified class${unclassified === 1 ? "" : "es"}`}
+                </div>
+            )}
+            {report.legacyRoles && (
+                <div className="text-[11px] text-orange-800">
+                    Roles come from an older analysis. Re-run the analysis to apply the current rules.
+                </div>
+            )}
+        </>
+    );
+};
 
 const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
     items,
@@ -166,6 +190,11 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
     const scopeSuffix = violationScopeLabel ? ` (${violationScopeLabel})` : "";
     const layersExpanded = openPanel === "layers";
     const violationsExpanded = openPanel === "violations" && hasInteractiveViolations;
+    // Without violations there is no panel to open, but the count may still be unreliable.
+    const showStandaloneNotices =
+        !hasInteractiveViolations &&
+        violationReport != null &&
+        (violationReport.legacyRoles || (violationReport.coverage?.unclassified ?? 0) > 0);
 
     return (
         <div className="pointer-events-auto flex flex-col items-start gap-1.5">
@@ -249,6 +278,12 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                     ))}
             </div>
 
+            {showStandaloneNotices && violationReport && (
+                <div className="max-w-[260px] rounded-lg bg-white/90 backdrop-blur-md px-2.5 py-1.5 shadow-sm border border-swamp-200/80 space-y-0.5">
+                    <ReportNotices report={violationReport} />
+                </div>
+            )}
+
             {layersExpanded && items.length > 0 && (
                 <ul
                     aria-label="Scene layers"
@@ -308,6 +343,12 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                     {violationReport.offenderCount} class
                                     {violationReport.offenderCount === 1 ? "" : "es"}
                                 </div>
+                                {violationReport.architecture === "hexagonal" && (
+                                    <div className="text-[11px] text-swamp-600 tabular-nums">
+                                        {`${violationReport.edgeViolationCount} between classes, ${violationReport.externalViolationCount} external`}
+                                    </div>
+                                )}
+                                <ReportNotices report={violationReport} />
                             </div>
                         </div>
 
@@ -364,7 +405,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
 
                     <ul
                         aria-label="Offending classes"
-                        className="max-h-[min(18rem,calc(100vh-14rem))] overflow-y-auto p-2 space-y-1.5"
+                        className="max-h-[min(18rem,calc(100vh-17rem))] overflow-y-auto p-2 space-y-1.5"
                     >
                         {violationReport.groups.map((group) => {
                             const isSelected = selectedClassId === group.offender.id;
@@ -405,6 +446,11 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                                         className="w-3 h-3 text-red-500 shrink-0"
                                                         aria-hidden={true}
                                                     />
+                                                    <span
+                                                        className={`font-mono text-[9px] font-semibold px-1 rounded border shrink-0 ${SEVERITY_CHIP_CLASSES[v.severity]}`}
+                                                    >
+                                                        {v.severity}
+                                                    </span>
                                                     <span className="truncate font-medium text-swamp-800">
                                                         {v.dependsOn.name}
                                                     </span>

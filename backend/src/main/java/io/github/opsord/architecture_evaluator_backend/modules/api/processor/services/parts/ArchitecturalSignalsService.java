@@ -6,13 +6,16 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instan
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.class_instance.ClassVisitor;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ArchitecturalSignalsDTO;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.HexagonalLayer;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.HexagonalRole;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ImportCategory;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.RoleSource;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -33,7 +36,7 @@ public class ArchitecturalSignalsService {
             "SpringBootApplication", "Entity", "Document", "Table", "Embeddable",
             "MappedSuperclass", "FeignClient", "KafkaListener", "RabbitListener",
             "JmsListener", "Scheduled", "EnableWebSecurity", "WebFilter",
-            "Injectable", "Module", "Resolver", "WebSocketGateway", "Schema"
+            "Injectable", "Module", "Resolver", "WebSocketGateway"
     );
 
     private static final Set<String> DRIVING_ANNOTATIONS = Set.of(
@@ -43,8 +46,17 @@ public class ArchitecturalSignalsService {
     );
 
     private static final Set<String> DRIVEN_ANNOTATIONS = Set.of(
-            "Repository", "Entity", "Document", "Configuration", "FeignClient", "EnableWebSecurity",
-            "Schema"
+            "Repository", "Entity", "Document", "Configuration", "FeignClient", "EnableWebSecurity"
+    );
+
+    // @Scheduled is left out on purpose: it would exempt whole application services from the analysis
+    private static final Set<String> DRIVING_METHOD_ANNOTATIONS = Set.of(
+            "KafkaListener", "RabbitListener", "JmsListener"
+    );
+
+    // Names shared with other libraries (e.g. Swagger's @Schema): they count only with an ENTITY/DOCUMENT layer
+    private static final Set<String> PERSISTENCE_LAYER_ANNOTATIONS = Set.of(
+            "Entity", "Document", "Schema", "Table", "Model"
     );
 
     private static final Set<String> INFRASTRUCTURE_IMPORT_PREFIXES = Set.of(
@@ -72,6 +84,12 @@ public class ArchitecturalSignalsService {
     private static final Set<String> PORT_PACKAGE_SEGMENTS = Set.of(
             "port", "ports", "spi"
     );
+
+    private static final List<String> PORT_NAME_SUFFIXES = List.of("Port", "UseCase", "Gateway");
+
+    private static final Set<String> INBOUND_DIRECTION_SEGMENTS = Set.of("in", "inbound", "input");
+
+    private static final Set<String> OUTBOUND_DIRECTION_SEGMENTS = Set.of("out", "outbound", "output");
 
     private static final Set<String> ADAPTER_CONTAINER_SEGMENTS = Set.of(
             "adapter", "adapters", "infrastructure", "infra"
@@ -104,21 +122,13 @@ public class ArchitecturalSignalsService {
             Map<ImportCategory, List<String>> classifiedDependencies) {
         ArchitecturalSignalsDTO signals = new ArchitecturalSignalsDTO();
         if (classInstance == null) {
-            signals.setHexagonalRole(HexagonalRole.UNKNOWN);
+            setRole(signals, new RoleDecision(HexagonalRole.UNKNOWN, RoleSource.NONE, null));
             return signals;
         }
 
-        Set<String> packageSegments = extractPackageSegments(classInstance);
-        Set<String> normalizedAnnotations = normalizeAnnotations(classInstance.getAnnotations());
-
-        boolean domainPure = isDomainPure(normalizedAnnotations, classifiedDependencies);
-        boolean isPort = isPortInterface(classInstance, packageSegments, normalizedAnnotations, domainPure);
-        HexagonalRole role = resolveHexagonalRole(
-                classInstance, packageSegments, normalizedAnnotations, domainPure, isPort);
-
-        signals.setDomainPure(domainPure);
-        signals.setPort(isPort);
-        signals.setHexagonalRole(role);
+        boolean domainPure = isDomainPure(
+                normalizeAnnotations(classInstance.getAnnotations()), classifiedDependencies);
+        applyRole(signals, classInstance, extractPackageSegments(classInstance), domainPure);
         return signals;
     }
 
@@ -129,6 +139,18 @@ public class ArchitecturalSignalsService {
     public void refineSignalsWithProjectGraph(List<ProcessedClassInstance> processedClasses) {
         if (processedClasses == null || processedClasses.isEmpty()) {
             return;
+        }
+
+        // Pass 0: re-evaluate roles without a root package whose name looks like a layer
+        List<String> misleadingRoot = findMisleadingRoot(processedClasses);
+        if (!misleadingRoot.isEmpty()) {
+            for (ProcessedClassInstance pci : processedClasses) {
+                ArchitecturalSignalsDTO signals = getSignals(pci);
+                if (signals != null && pci.getClassInstance() != null) {
+                    ClassInstance cls = pci.getClassInstance();
+                    applyRole(signals, cls, segmentsAfterRoot(cls, misleadingRoot), signals.isDomainPure());
+                }
+            }
         }
 
         Map<String, ProcessedClassInstance> byId = new HashMap<>();
@@ -236,8 +258,7 @@ public class ArchitecturalSignalsService {
                     || initialRole == HexagonalRole.DRIVEN_ADAPTER
                     || initialRole == HexagonalRole.DRIVING_ADAPTER
                     || cls.getLayerAnnotation() == LayerAnnotation.TESTING
-                    || cls.getLayerAnnotation() == LayerAnnotation.REPOSITORY
-                    || cls.getLayerAnnotation() == LayerAnnotation.CONTROLLER) {
+                    || isAdapterLayerOutsideCore(cls.getLayerAnnotation(), signals.getExplicitLayer())) {
                 continue;
             }
             Set<String> normalizedAnnotations = normalizeAnnotations(cls.getAnnotations());
@@ -277,42 +298,44 @@ public class ArchitecturalSignalsService {
             boolean usedByDriving = consumers.stream().anyMatch(this::isDrivingLike);
             boolean usedByAppOrDomain = consumers.stream().anyMatch(this::isAppOrDomainOrUnknown);
 
-            Set<String> pkgSegments = extractPackageSegments(cls);
-            boolean pkgInbound = pkgSegments.contains("in")
-                    || pkgSegments.contains("inbound")
-                    || pkgSegments.contains("input");
-            boolean pkgOutbound = pkgSegments.contains("out")
-                    || pkgSegments.contains("outbound")
-                    || pkgSegments.contains("output");
+            List<String> pkgSegments = segmentsAfterRoot(cls, misleadingRoot);
+            String pkgInbound = findMatch(pkgSegments, INBOUND_DIRECTION_SEGMENTS);
+            String pkgOutbound = findMatch(pkgSegments, OUTBOUND_DIRECTION_SEGMENTS);
 
             if (usedByDriving && implementedByAppOrDomain && !implementedByDriven) {
                 signals.setPort(true);
-                signals.setHexagonalRole(HexagonalRole.INBOUND_PORT);
+                setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
             } else if (implementedByDriven && !implementedByAppOrDomain) {
                 // Even if consumed directly by a DRIVING_ADAPTER (a hexagonal violation),
                 // an interface implemented exclusively by a DRIVEN_ADAPTER is an OUTBOUND_PORT.
                 signals.setPort(true);
-                signals.setHexagonalRole(HexagonalRole.OUTBOUND_PORT);
+                setRole(signals, RoleDecision.fromGraph(
+                        HexagonalRole.OUTBOUND_PORT, "implemented by driven adapter"));
             } else if (implementedByDriven && usedByAppOrDomain) {
                 signals.setPort(true);
-                signals.setHexagonalRole(HexagonalRole.OUTBOUND_PORT);
+                setRole(signals, RoleDecision.fromGraph(
+                        HexagonalRole.OUTBOUND_PORT, "implemented by driven adapter"));
             } else if (signals.isPort() || initialRole == HexagonalRole.PORT) {
                 signals.setPort(true);
-                if (pkgInbound) {
-                    signals.setHexagonalRole(HexagonalRole.INBOUND_PORT);
-                } else if (pkgOutbound) {
-                    signals.setHexagonalRole(HexagonalRole.OUTBOUND_PORT);
+                if (pkgInbound != null) {
+                    setRole(signals, new RoleDecision(
+                            HexagonalRole.INBOUND_PORT, RoleSource.PORT_RULE, pkgInbound));
+                } else if (pkgOutbound != null) {
+                    setRole(signals, new RoleDecision(
+                            HexagonalRole.OUTBOUND_PORT, RoleSource.PORT_RULE, pkgOutbound));
                 } else if (usedByDriving) {
-                    signals.setHexagonalRole(HexagonalRole.INBOUND_PORT);
+                    setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
                 } else if (usedByAppOrDomain) {
-                    signals.setHexagonalRole(HexagonalRole.OUTBOUND_PORT);
+                    setRole(signals, RoleDecision.fromGraph(
+                            HexagonalRole.OUTBOUND_PORT, "used by application or domain"));
                 } else {
                     signals.setHexagonalRole(HexagonalRole.PORT);
                 }
             }
         }
 
-        // Pass 2: promote concrete/abstract classes implementing an INBOUND_PORT to APPLICATION
+        // Pass 2: promote concrete/abstract classes implementing an INBOUND_PORT to APPLICATION,
+        // except those explicitly declared as domain
         for (Map.Entry<String, List<ProcessedClassInstance>> entry : implementorsByInterfaceId.entrySet()) {
             ProcessedClassInstance iface = byId.get(entry.getKey());
             ArchitecturalSignalsDTO ifaceSignals = getSignals(iface);
@@ -329,11 +352,23 @@ public class ArchitecturalSignalsService {
                     continue;
                 }
                 HexagonalRole implRole = implSignals.getHexagonalRole();
-                if (implRole == HexagonalRole.DOMAIN || implRole == HexagonalRole.UNKNOWN) {
-                    implSignals.setHexagonalRole(HexagonalRole.APPLICATION);
+                if ((implRole == HexagonalRole.DOMAIN || implRole == HexagonalRole.UNKNOWN)
+                        && !isDeclaredDomain(impl.getClassInstance(), implSignals, misleadingRoot)) {
+                    setRole(implSignals, RoleDecision.fromGraph(
+                            HexagonalRole.APPLICATION, "implements inbound port"));
                 }
             }
         }
+    }
+
+    /** False for the application.domain.service layout, where that package holds the use cases. */
+    private boolean isDeclaredDomain(
+            ClassInstance classInstance, ArchitecturalSignalsDTO signals, List<String> misleadingRoot) {
+        if (signals.getExplicitLayer() != HexagonalLayer.DOMAIN) {
+            return false;
+        }
+        List<String> segments = segmentsAfterRoot(classInstance, misleadingRoot);
+        return !segments.subList(0, lastExplicitLayerIndex(segments)).contains("application");
     }
 
     private String resolveRelatedTypeId(
@@ -416,7 +451,7 @@ public class ArchitecturalSignalsService {
         if (annotations == null || annotations.isEmpty()) {
             return Collections.emptySet();
         }
-        Set<String> normalized = new HashSet<>();
+        Set<String> normalized = new LinkedHashSet<>();
         for (String annotation : annotations) {
             if (annotation != null && !annotation.isBlank()) {
                 normalized.add(simpleName(annotation));
@@ -487,110 +522,316 @@ public class ArchitecturalSignalsService {
         return true;
     }
 
-    private boolean isPortInterface(
+    private void applyRole(
+            ArchitecturalSignalsDTO signals,
             ClassInstance classInstance,
-            Set<String> packageSegments,
-            Set<String> normalizedAnnotations,
+            List<String> packageSegments,
             boolean domainPure) {
-        if (classInstance.getJavaFileType() != JavaFileType.INTERFACE) {
-            return false;
+        int layerIndex = lastExplicitLayerIndex(packageSegments);
+        HexagonalLayer explicitLayer = layerIndex >= 0 ? toExplicitLayer(packageSegments.get(layerIndex)) : null;
+        RoleDecision decision = resolveRole(classInstance, packageSegments, layerIndex, explicitLayer, domainPure);
+
+        signals.setDomainPure(domainPure);
+        signals.setExplicitLayer(explicitLayer);
+        signals.setPort(decision.role() == HexagonalRole.PORT);
+        setRole(signals, decision);
+    }
+
+    private void setRole(ArchitecturalSignalsDTO signals, RoleDecision decision) {
+        signals.setHexagonalRole(decision.role());
+        signals.setRoleSource(decision.source());
+        signals.setRoleEvidence(decision.evidence());
+    }
+
+    private RoleDecision resolveRole(
+            ClassInstance classInstance,
+            List<String> packageSegments,
+            int layerIndex,
+            HexagonalLayer explicitLayer,
+            boolean domainPure) {
+        if (classInstance.getLayerAnnotation() == LayerAnnotation.TESTING) {
+            return RoleDecision.fromLayerType(HexagonalRole.TESTING, LayerAnnotation.TESTING);
         }
+        RoleDecision strongEvidence = resolveStrongEvidence(classInstance);
+        if (strongEvidence != null) {
+            return strongEvidence;
+        }
+        String portEvidence = findPortEvidence(classInstance, packageSegments, explicitLayer, domainPure);
+        if (portEvidence != null) {
+            return new RoleDecision(HexagonalRole.PORT, RoleSource.PORT_RULE, portEvidence);
+        }
+        if (explicitLayer == null) {
+            return resolveRoleFromHints(classInstance.getLayerAnnotation(), packageSegments, domainPure);
+        }
+        return switch (explicitLayer) {
+            case DOMAIN -> new RoleDecision(
+                    HexagonalRole.DOMAIN, RoleSource.EXPLICIT_LAYER, packageSegments.get(layerIndex));
+            case APPLICATION -> new RoleDecision(
+                    HexagonalRole.APPLICATION, RoleSource.EXPLICIT_LAYER, packageSegments.get(layerIndex));
+            case INFRASTRUCTURE -> resolveInfrastructureRole(
+                    classInstance.getLayerAnnotation(), packageSegments, layerIndex);
+        };
+    }
+
+    /** Evidence that prevails over the package: annotations and Spring Data supertypes, never a bare layer. */
+    private RoleDecision resolveStrongEvidence(ClassInstance classInstance) {
+        Set<String> annotations = normalizeAnnotations(classInstance.getAnnotations());
+        String driving = findMatch(annotations, DRIVING_ANNOTATIONS);
+        if (driving == null) {
+            driving = findMatch(
+                    normalizeAnnotations(classInstance.getMethodAnnotations()), DRIVING_METHOD_ANNOTATIONS);
+        }
+        if (driving != null) {
+            return new RoleDecision(HexagonalRole.DRIVING_ADAPTER, RoleSource.ANNOTATION, "@" + driving);
+        }
+
+        String driven = findMatch(annotations, DRIVEN_ANNOTATIONS);
         LayerAnnotation layer = classInstance.getLayerAnnotation();
-        if (layer == LayerAnnotation.TESTING
-                || layer == LayerAnnotation.REPOSITORY
-                || layer == LayerAnnotation.CONTROLLER) {
-            return false;
+        if (driven == null && (layer == LayerAnnotation.ENTITY || layer == LayerAnnotation.DOCUMENT)) {
+            driven = findMatch(annotations, PERSISTENCE_LAYER_ANNOTATIONS);
         }
-        if (hasAnySegment(normalizedAnnotations, DRIVING_ANNOTATIONS)
-                || hasAnySegment(normalizedAnnotations, DRIVEN_ANNOTATIONS)) {
-            return false;
+        if (driven != null) {
+            return new RoleDecision(HexagonalRole.DRIVEN_ADAPTER, RoleSource.ANNOTATION, "@" + driven);
         }
-        boolean hasExplicitPortPkg = hasAnySegment(packageSegments, PORT_PACKAGE_SEGMENTS);
-        if (hasExplicitPortPkg) {
-            return true;
+        // Spring Data does not exist in TypeScript: there, a CrudRepository supertype is the project's own type
+        if (isTypeScriptUnit(classInstance)) {
+            return null;
+        }
+        return ClassVisitor.findSpringDataSupertype(classInstance)
+                .map(type -> new RoleDecision(HexagonalRole.DRIVEN_ADAPTER, RoleSource.LAYER_TYPE, type))
+                .orElse(null);
+    }
+
+    /** The TypeScript extractor identifies types as "path/file.ts#Name"; Java names never contain '#'. */
+    private boolean isTypeScriptUnit(ClassInstance classInstance) {
+        String qualifiedName = classInstance.getQualifiedName();
+        return qualifiedName != null && qualifiedName.indexOf('#') >= 0;
+    }
+
+    /** Returns the segment or name suffix that makes the interface a port, or null when it is not one. */
+    private String findPortEvidence(
+            ClassInstance classInstance,
+            List<String> packageSegments,
+            HexagonalLayer explicitLayer,
+            boolean domainPure) {
+        if (classInstance.getJavaFileType() != JavaFileType.INTERFACE
+                || isAdapterLayerOutsideCore(classInstance.getLayerAnnotation(), explicitLayer)) {
+            return null;
+        }
+        String portSegment = findMatch(packageSegments, PORT_PACKAGE_SEGMENTS);
+        if (portSegment != null) {
+            return portSegment;
         }
         // Auxiliary interfaces inside adapter/infrastructure packages are not ports unless under port/ports/spi
-        if (hasAnySegment(packageSegments, ADAPTER_CONTAINER_SEGMENTS)) {
-            return false;
+        if (explicitLayer == HexagonalLayer.INFRASTRUCTURE) {
+            return null;
         }
         String name = classInstance.getName() != null ? classInstance.getName() : "";
-        if (name.endsWith("Port")
-                || name.endsWith("UseCase")
-                || name.endsWith("Gateway")) {
-            return true;
+        for (String suffix : PORT_NAME_SUFFIXES) {
+            if (name.endsWith(suffix)) {
+                return suffix;
+            }
         }
-        return domainPure
-                && name.endsWith("Repository")
-                && (hasAnySegment(packageSegments, DOMAIN_PACKAGE_SEGMENTS)
-                        || hasAnySegment(packageSegments, APPLICATION_PACKAGE_SEGMENTS));
+        boolean repositoryPort = name.endsWith("Repository")
+                && (explicitLayer != null
+                        || (domainPure
+                                && (hasAnySegment(packageSegments, DOMAIN_PACKAGE_SEGMENTS)
+                                        || hasAnySegment(packageSegments, APPLICATION_PACKAGE_SEGMENTS))));
+        return repositoryPort ? "Repository" : null;
     }
 
-    private HexagonalRole resolveHexagonalRole(
-            ClassInstance classInstance,
-            Set<String> packageSegments,
-            Set<String> normalizedAnnotations,
-            boolean domainPure,
-            boolean isPort) {
-        LayerAnnotation layer = classInstance.getLayerAnnotation();
-        if (layer == LayerAnnotation.TESTING) {
-            return HexagonalRole.TESTING;
+    private boolean isAdapterLayerOutsideCore(LayerAnnotation layer, HexagonalLayer explicitLayer) {
+        return (layer == LayerAnnotation.REPOSITORY || layer == LayerAnnotation.CONTROLLER)
+                && explicitLayer != HexagonalLayer.DOMAIN
+                && explicitLayer != HexagonalLayer.APPLICATION;
+    }
+
+    private RoleDecision resolveInfrastructureRole(
+            LayerAnnotation layer,
+            List<String> packageSegments,
+            int layerIndex) {
+        if (layer == LayerAnnotation.CONTROLLER) {
+            return RoleDecision.fromLayerType(HexagonalRole.DRIVING_ADAPTER, layer);
         }
-        if (layer == LayerAnnotation.CONTROLLER || hasAnySegment(normalizedAnnotations, DRIVING_ANNOTATIONS)) {
-            return HexagonalRole.DRIVING_ADAPTER;
-        }
-        if (layer == LayerAnnotation.REPOSITORY
-                || layer == LayerAnnotation.ENTITY
-                || layer == LayerAnnotation.DOCUMENT
-                || hasAnySegment(normalizedAnnotations, DRIVEN_ANNOTATIONS)) {
-            return HexagonalRole.DRIVEN_ADAPTER;
-        }
-        if (isPort) {
-            return HexagonalRole.PORT;
+        if (isPersistenceLayer(layer)) {
+            return RoleDecision.fromLayerType(HexagonalRole.DRIVEN_ADAPTER, layer);
         }
 
-        boolean inAdapterPkg = hasAnySegment(packageSegments, ADAPTER_CONTAINER_SEGMENTS);
+        // Segments before the infrastructure block name modules, not adapter directions
+        int infrastructureStart = layerIndex;
+        for (int i = layerIndex - 1; i >= 0; i--) {
+            HexagonalLayer segmentLayer = toExplicitLayer(packageSegments.get(i));
+            if (segmentLayer == HexagonalLayer.INFRASTRUCTURE) {
+                infrastructureStart = i;
+            } else if (segmentLayer != null) {
+                break;
+            }
+        }
+        List<String> adapterSegments = packageSegments.subList(infrastructureStart + 1, packageSegments.size());
 
         // Evaluate explicit directional cues BEFORE ambiguous technology segments (web/rest/grpc)
-        if ((inAdapterPkg && packageSegments.contains("out"))
-                || hasAnySegment(packageSegments, EXPLICIT_DRIVEN_SEGMENTS)) {
-            return HexagonalRole.DRIVEN_ADAPTER;
+        String driven = findMatch(adapterSegments, OUTBOUND_DIRECTION_SEGMENTS);
+        if (driven == null) {
+            driven = findMatch(adapterSegments, EXPLICIT_DRIVEN_SEGMENTS);
         }
-        if ((inAdapterPkg && packageSegments.contains("in"))
-                || hasAnySegment(packageSegments, EXPLICIT_DRIVING_SEGMENTS)) {
-            return HexagonalRole.DRIVING_ADAPTER;
+        if (driven != null) {
+            return new RoleDecision(HexagonalRole.DRIVEN_ADAPTER, RoleSource.EXPLICIT_LAYER, driven);
         }
-        if (hasAnySegment(packageSegments, TECH_DRIVING_SEGMENTS)) {
-            return HexagonalRole.DRIVING_ADAPTER;
+        String driving = findMatch(adapterSegments, INBOUND_DIRECTION_SEGMENTS);
+        if (driving == null) {
+            driving = findMatch(adapterSegments, EXPLICIT_DRIVING_SEGMENTS);
         }
-        if (inAdapterPkg) {
-            return HexagonalRole.DRIVEN_ADAPTER;
+        if (driving == null) {
+            driving = findMatch(adapterSegments, TECH_DRIVING_SEGMENTS);
         }
-        if (layer == LayerAnnotation.SERVICE
-                || hasAnySegment(packageSegments, APPLICATION_PACKAGE_SEGMENTS)) {
-            return HexagonalRole.APPLICATION;
+        if (driving != null) {
+            return new RoleDecision(HexagonalRole.DRIVING_ADAPTER, RoleSource.EXPLICIT_LAYER, driving);
         }
-        if (hasAnySegment(packageSegments, DOMAIN_PACKAGE_SEGMENTS) || domainPure) {
-            return HexagonalRole.DOMAIN;
-        }
-        return HexagonalRole.UNKNOWN;
+        return new RoleDecision(
+                HexagonalRole.DRIVEN_ADAPTER, RoleSource.EXPLICIT_LAYER, packageSegments.get(layerIndex));
     }
 
-    private Set<String> extractPackageSegments(ClassInstance classInstance) {
+    private RoleDecision resolveRoleFromHints(
+            LayerAnnotation layer,
+            List<String> packageSegments,
+            boolean domainPure) {
+        if (layer == LayerAnnotation.CONTROLLER) {
+            return RoleDecision.fromLayerType(HexagonalRole.DRIVING_ADAPTER, layer);
+        }
+        if (isPersistenceLayer(layer)) {
+            return RoleDecision.fromLayerType(HexagonalRole.DRIVEN_ADAPTER, layer);
+        }
+        String driven = findMatch(packageSegments, EXPLICIT_DRIVEN_SEGMENTS);
+        if (driven != null) {
+            return new RoleDecision(HexagonalRole.DRIVEN_ADAPTER, RoleSource.PACKAGE_HINT, driven);
+        }
+        String driving = findMatch(packageSegments, EXPLICIT_DRIVING_SEGMENTS);
+        if (driving == null) {
+            driving = findMatch(packageSegments, TECH_DRIVING_SEGMENTS);
+        }
+        if (driving != null) {
+            return new RoleDecision(HexagonalRole.DRIVING_ADAPTER, RoleSource.PACKAGE_HINT, driving);
+        }
+        if (layer == LayerAnnotation.SERVICE) {
+            return RoleDecision.fromLayerType(HexagonalRole.APPLICATION, layer);
+        }
+        String application = findMatch(packageSegments, APPLICATION_PACKAGE_SEGMENTS);
+        if (application != null) {
+            return new RoleDecision(HexagonalRole.APPLICATION, RoleSource.PACKAGE_HINT, application);
+        }
+        String domain = findMatch(packageSegments, DOMAIN_PACKAGE_SEGMENTS);
+        if (domain != null) {
+            return new RoleDecision(HexagonalRole.DOMAIN, RoleSource.PACKAGE_HINT, domain);
+        }
+        return domainPure
+                ? new RoleDecision(HexagonalRole.DOMAIN, RoleSource.PURITY, null)
+                : new RoleDecision(HexagonalRole.UNKNOWN, RoleSource.NONE, null);
+    }
+
+    private boolean isPersistenceLayer(LayerAnnotation layer) {
+        return layer == LayerAnnotation.REPOSITORY
+                || layer == LayerAnnotation.ENTITY
+                || layer == LayerAnnotation.DOCUMENT;
+    }
+
+    private HexagonalLayer toExplicitLayer(String segment) {
+        if ("domain".equals(segment)) {
+            return HexagonalLayer.DOMAIN;
+        }
+        if ("application".equals(segment)) {
+            return HexagonalLayer.APPLICATION;
+        }
+        return ADAPTER_CONTAINER_SEGMENTS.contains(segment) ? HexagonalLayer.INFRASTRUCTURE : null;
+    }
+
+    private int lastExplicitLayerIndex(List<String> packageSegments) {
+        for (int i = packageSegments.size() - 1; i >= 0; i--) {
+            if (toExplicitLayer(packageSegments.get(i)) != null) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the common package prefix when it contains a layer name that does not describe the project,
+     * as in com.company.domain.app.orders.application; otherwise an empty list.
+     */
+    private List<String> findMisleadingRoot(List<ProcessedClassInstance> processedClasses) {
+        List<List<String>> packages = new ArrayList<>();
+        List<String> prefix = null;
+        for (ProcessedClassInstance pci : processedClasses) {
+            ClassInstance cls = pci != null ? pci.getClassInstance() : null;
+            if (cls == null || cls.getLayerAnnotation() == LayerAnnotation.TESTING) {
+                continue;
+            }
+            List<String> segments = extractPackageSegments(cls);
+            if (segments.isEmpty()) {
+                continue;
+            }
+            packages.add(segments);
+            prefix = prefix == null ? segments : commonPrefix(prefix, segments);
+        }
+        if (prefix == null || lastExplicitLayerIndex(prefix) < 0) {
+            return List.of();
+        }
+        Set<HexagonalLayer> layersAfterPrefix = new HashSet<>();
+        for (List<String> segments : packages) {
+            List<String> remainder = segments.subList(prefix.size(), segments.size());
+            int layerIndex = lastExplicitLayerIndex(remainder);
+            if (layerIndex >= 0) {
+                layersAfterPrefix.add(toExplicitLayer(remainder.get(layerIndex)));
+            }
+        }
+        return layersAfterPrefix.size() >= 2 ? prefix : List.of();
+    }
+
+    private List<String> commonPrefix(List<String> left, List<String> right) {
+        int max = Math.min(left.size(), right.size());
+        int length = 0;
+        while (length < max && left.get(length).equals(right.get(length))) {
+            length++;
+        }
+        return left.subList(0, length);
+    }
+
+    private List<String> segmentsAfterRoot(ClassInstance classInstance, List<String> root) {
+        List<String> segments = extractPackageSegments(classInstance);
+        boolean insideRoot = segments.size() >= root.size() && segments.subList(0, root.size()).equals(root);
+        return insideRoot ? segments.subList(root.size(), segments.size()) : segments;
+    }
+
+    private List<String> extractPackageSegments(ClassInstance classInstance) {
         String pkg = classInstance.getPackageName();
         if (pkg == null || pkg.isBlank() || "default".equals(pkg)) {
-            return Collections.emptySet();
+            return List.of();
         }
         return Arrays.stream(pkg.toLowerCase(Locale.ROOT).split("[./\\\\]+"))
                 .filter(s -> !s.isBlank())
-                .collect(Collectors.toSet());
+                .toList();
     }
 
-    private boolean hasAnySegment(Set<String> elements, Set<String> candidates) {
+    private boolean hasAnySegment(Collection<String> elements, Set<String> candidates) {
+        return findMatch(elements, candidates) != null;
+    }
+
+    private String findMatch(Collection<String> elements, Set<String> candidates) {
         for (String elem : elements) {
             if (candidates.contains(elem)) {
-                return true;
+                return elem;
             }
         }
-        return false;
+        return null;
+    }
+
+    private record RoleDecision(HexagonalRole role, RoleSource source, String evidence) {
+
+        static RoleDecision fromLayerType(HexagonalRole role, LayerAnnotation layer) {
+            return new RoleDecision(role, RoleSource.LAYER_TYPE, layer.name());
+        }
+
+        static RoleDecision fromGraph(HexagonalRole role, String evidence) {
+            return new RoleDecision(role, RoleSource.GRAPH, evidence);
+        }
     }
 }

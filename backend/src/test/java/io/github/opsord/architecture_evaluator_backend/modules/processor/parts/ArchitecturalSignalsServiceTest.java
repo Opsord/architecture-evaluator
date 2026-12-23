@@ -6,8 +6,10 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instan
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ClassAnalysisInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.ProcessedClassInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ArchitecturalSignalsDTO;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.HexagonalLayer;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.HexagonalRole;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.ImportCategory;
+import io.github.opsord.architecture_evaluator_backend.modules.api.processor.dto.parts.RoleSource;
 import io.github.opsord.architecture_evaluator_backend.modules.api.processor.services.parts.ArchitecturalSignalsService;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +20,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArchitecturalSignalsServiceTest {
@@ -464,6 +467,384 @@ class ArchitecturalSignalsServiceTest {
         assertEquals(
                 HexagonalRole.OUTBOUND_PORT,
                 outputPort.getClassAnalysisInstance().getArchitecturalSignals().getHexagonalRole());
+    }
+
+    @Test
+    void serviceInDomainPackageIsDomain() {
+        ArchitecturalSignalsDTO signals = analyze(
+                "com.acme.orders.domain.services", "PricingService", JavaFileType.CLASS, LayerAnnotation.OTHER);
+
+        assertEquals(HexagonalRole.DOMAIN, signals.getHexagonalRole());
+        assertEquals(HexagonalLayer.DOMAIN, signals.getExplicitLayer());
+        assertReason(signals, RoleSource.EXPLICIT_LAYER, "domain");
+    }
+
+    @Test
+    void springAnnotatedServiceInDomainPackageIsImpureDomain() {
+        ClassInstance cls = newClass(
+                "com.acme.orders.domain.services", "PricingService", JavaFileType.CLASS, LayerAnnotation.SERVICE, "Service");
+
+        ArchitecturalSignalsDTO signals = service.analyzeSignals(
+                cls,
+                Map.of(ImportCategory.SPRING, List.of("org.springframework.stereotype.Service")));
+
+        assertEquals(HexagonalRole.DOMAIN, signals.getHexagonalRole());
+        assertFalse(signals.isDomainPure());
+    }
+
+    @Test
+    void domainServiceImplementingInboundPortStaysDomainAfterRefinement() {
+        List<ProcessedClassInstance> project = inboundPortProject(
+                "com.acme.orders.domain.services", "PricingService");
+
+        service.refineSignalsWithProjectGraph(project);
+
+        assertEquals(HexagonalRole.INBOUND_PORT, signalsOf(project.get(0)).getHexagonalRole());
+        assertEquals(HexagonalRole.DOMAIN, signalsOf(project.get(2)).getHexagonalRole());
+        assertReason(signalsOf(project.get(0)), RoleSource.GRAPH, "used by driving adapter");
+    }
+
+    @Test
+    void useCaseInApplicationDomainServicePackageIsPromotedToApplication() {
+        List<ProcessedClassInstance> project = inboundPortProject(
+                "com.acme.orders.application.domain.service", "SendService");
+
+        service.refineSignalsWithProjectGraph(project);
+
+        assertEquals(HexagonalRole.APPLICATION, signalsOf(project.get(2)).getHexagonalRole());
+    }
+
+    @Test
+    void promotionToApplicationRecordsGraphReason() {
+        List<ProcessedClassInstance> project = inboundPortProject(
+                "com.acme.orders.application.domain.service", "SendService");
+
+        service.refineSignalsWithProjectGraph(project);
+
+        assertReason(signalsOf(project.get(2)), RoleSource.GRAPH, "implements inbound port");
+    }
+
+    @Test
+    void serviceInApplicationPackageIsApplication() {
+        assertEquals(HexagonalRole.APPLICATION, roleOf(
+                "com.acme.orders.application.services", "OrderService", JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void listenerInApplicationPackageIsApplication() {
+        assertEquals(HexagonalRole.APPLICATION, roleOf(
+                "com.acme.orders.application.listeners", "OrderCreatedListener",
+                JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void messageListenerMethodMakesApplicationClassDrivingAdapter() {
+        ClassInstance cls = newClass(
+                "com.acme.orders.application.listeners", "OrderCreatedListener",
+                JavaFileType.CLASS, LayerAnnotation.OTHER);
+        cls.setMethodAnnotations(List.of("Override", "KafkaListener"));
+
+        assertEquals(HexagonalRole.DRIVING_ADAPTER, service.analyzeSignals(cls, Map.of()).getHexagonalRole());
+    }
+
+    @Test
+    void methodAnnotationReasonIsRecordedAndScheduledMethodsAreNotStrongEvidence() {
+        ClassInstance listener = newClass(
+                "com.acme.orders.application.services", "OrderSync", JavaFileType.CLASS, LayerAnnotation.OTHER);
+        listener.setMethodAnnotations(List.of("org.springframework.jms.annotation.JmsListener"));
+        assertReason(service.analyzeSignals(listener, Map.of()), RoleSource.ANNOTATION, "@JmsListener");
+
+        ClassInstance scheduled = newClass(
+                "com.acme.orders.application.services", "OrderCleanup", JavaFileType.CLASS, LayerAnnotation.OTHER);
+        scheduled.setMethodAnnotations(List.of("Scheduled"));
+        assertEquals(HexagonalRole.APPLICATION, service.analyzeSignals(scheduled, Map.of()).getHexagonalRole());
+    }
+
+    @Test
+    void listenerInInfrastructurePackageIsDrivingAdapter() {
+        assertEquals(HexagonalRole.DRIVING_ADAPTER, roleOf(
+                "com.acme.orders.infrastructure.listeners", "OrderQueueListener",
+                JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void swaggerSchemaDoesNotTurnApplicationDtoIntoAdapter() {
+        ClassInstance cls = newClass(
+                "com.acme.orders.application.dto", "OrderDto", JavaFileType.RECORD, LayerAnnotation.OTHER, "Schema");
+
+        ArchitecturalSignalsDTO signals = service.analyzeSignals(
+                cls,
+                Map.of(ImportCategory.EXTERNAL_KNOWN, List.of("io.swagger.v3.oas.annotations.media.Schema")));
+
+        assertEquals(HexagonalRole.APPLICATION, signals.getHexagonalRole());
+        assertTrue(signals.isDomainPure());
+    }
+
+    @Test
+    void mongooseSchemaIsDrivenAdapter() {
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, roleOf(
+                "src.orders.schemas", "Order", JavaFileType.CLASS, LayerAnnotation.DOCUMENT, "Schema"));
+        // Even inside domain: decorator and layer together prove persistence coupling
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, roleOf(
+                "src.domain.schemas", "Order", JavaFileType.CLASS, LayerAnnotation.DOCUMENT, "Schema"));
+    }
+
+    @Test
+    void entityLayerInferredFromFolderDoesNotOverrideDomainPackage() {
+        assertEquals(HexagonalRole.DOMAIN, roleOf(
+                "src.domain.entities", "Order", JavaFileType.CLASS, LayerAnnotation.ENTITY));
+    }
+
+    @Test
+    void repositoryInterfaceInDomainPackageIsPortDespiteRepositoryLayer() {
+        ArchitecturalSignalsDTO signals = analyze(
+                "src.domain.repositories", "OrderRepository", JavaFileType.INTERFACE, LayerAnnotation.REPOSITORY);
+
+        assertEquals(HexagonalRole.PORT, signals.getHexagonalRole());
+        assertTrue(signals.isPort());
+        assertReason(signals, RoleSource.PORT_RULE, "Repository");
+    }
+
+    @Test
+    void repositoryLayerPortInDomainPackageGetsDirectionFromGraph() {
+        ProcessedClassInstance port = buildProcessed(
+                "src.domain.repositories.OrderRepository", "OrderRepository", "src.domain.repositories",
+                JavaFileType.INTERFACE, LayerAnnotation.REPOSITORY, List.of(),
+                List.of(), List.of("src.infrastructure.db.TypeOrmOrderRepository"),
+                List.of(), List.of(), Map.of());
+        ProcessedClassInstance adapter = buildProcessed(
+                "src.infrastructure.db.TypeOrmOrderRepository", "TypeOrmOrderRepository", "src.infrastructure.db",
+                JavaFileType.CLASS, LayerAnnotation.REPOSITORY, List.of(),
+                List.of("src.domain.repositories.OrderRepository"), List.of(),
+                List.of("OrderRepository"), List.of(), Map.of());
+
+        service.refineSignalsWithProjectGraph(List.of(port, adapter));
+
+        assertEquals(HexagonalRole.OUTBOUND_PORT, signalsOf(port).getHexagonalRole());
+        assertReason(signalsOf(port), RoleSource.GRAPH, "implemented by driven adapter");
+    }
+
+    @Test
+    void springDataInterfaceInDomainPackageIsDrivenAdapter() {
+        ClassInstance cls = newClass(
+                "com.acme.orders.domain.repositories", "OrderRepository",
+                JavaFileType.INTERFACE, LayerAnnotation.REPOSITORY);
+        cls.setSuperClasses(List.of("JpaRepository"));
+
+        ArchitecturalSignalsDTO signals = service.analyzeSignals(cls, Map.of());
+
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, signals.getHexagonalRole());
+        assertFalse(signals.isPort());
+        assertReason(signals, RoleSource.LAYER_TYPE, "JpaRepository");
+    }
+
+    @Test
+    void typeScriptInterfaceExtendingOwnCrudRepositoryIsPortNotSpringData() {
+        ClassInstance store = newClass(
+                "src.domain.ports", "OrderStore", JavaFileType.INTERFACE, LayerAnnotation.OTHER);
+        store.setQualifiedName("src/domain/ports/order-store.ts#OrderStore");
+        store.setSuperClasses(List.of("CrudRepository"));
+        ClassInstance repository = newClass(
+                "src.domain.repositories", "OrderRepository", JavaFileType.INTERFACE, LayerAnnotation.REPOSITORY);
+        repository.setQualifiedName("src/domain/repositories/order.repository.ts#OrderRepository");
+        repository.setSuperClasses(List.of("CrudRepository"));
+
+        assertReason(service.analyzeSignals(store, Map.of()), RoleSource.PORT_RULE, "ports");
+        assertReason(service.analyzeSignals(repository, Map.of()), RoleSource.PORT_RULE, "Repository");
+    }
+
+    @Test
+    void controllerLayerInInfrastructurePackageIsDrivingAdapter() {
+        assertEquals(HexagonalRole.DRIVING_ADAPTER, roleOf(
+                "src.infrastructure.http", "OrderController", JavaFileType.CLASS, LayerAnnotation.CONTROLLER));
+    }
+
+    @Test
+    void serviceFoldersWithoutExplicitLayerAreApplication() {
+        assertEquals(HexagonalRole.APPLICATION, roleOf(
+                "src.services", "OrderService", JavaFileType.CLASS, LayerAnnotation.SERVICE));
+        assertEquals(HexagonalRole.APPLICATION, roleOf(
+                "com.acme.services", "OrderService", JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void innermostExplicitLayerWins() {
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, roleOf(
+                "com.acme.domain.orders.infrastructure.jpa", "OrderJpaEntity",
+                JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void jpaEntityInDomainPackageIsDrivenAdapter() {
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, roleOf(
+                "com.acme.orders.domain.model", "Order", JavaFileType.CLASS, LayerAnnotation.ENTITY, "Entity"));
+    }
+
+    @Test
+    void outputSegmentInInfrastructureIsDrivenAdapter() {
+        assertEquals(HexagonalRole.DRIVEN_ADAPTER, roleOf(
+                "com.acme.orders.infrastructure.adapters.output.rest", "PaymentClient",
+                JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void inputSegmentInInfrastructureIsDrivingAdapter() {
+        assertEquals(HexagonalRole.DRIVING_ADAPTER, roleOf(
+                "com.acme.orders.infrastructure.adapters.input.messaging", "OrderConsumer",
+                JavaFileType.CLASS, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void impureRepositoryInterfaceInDomainPackageIsPort() {
+        ClassInstance cls = newClass(
+                "com.acme.orders.domain.repositories", "OrderRepository", JavaFileType.INTERFACE, LayerAnnotation.OTHER);
+
+        ArchitecturalSignalsDTO signals = service.analyzeSignals(
+                cls,
+                Map.of(ImportCategory.SPRING, List.of("org.springframework.data.domain.Page")));
+
+        assertEquals(HexagonalRole.PORT, signals.getHexagonalRole());
+        assertTrue(signals.isPort());
+        assertFalse(signals.isDomainPure());
+    }
+
+    @Test
+    void commandRecordInInputPortsPackageIsApplication() {
+        assertEquals(HexagonalRole.APPLICATION, roleOf(
+                "com.acme.orders.application.ports.input", "CreateOrderCommand",
+                JavaFileType.RECORD, LayerAnnotation.OTHER));
+    }
+
+    @Test
+    void misleadingRootPackageIsIgnoredAfterRefinement() {
+        List<ProcessedClassInstance> project = misleadingRootProject();
+
+        service.refineSignalsWithProjectGraph(project);
+
+        assertEquals(HexagonalRole.APPLICATION, signalsOf(project.get(2)).getHexagonalRole());
+    }
+
+    @Test
+    void misleadingRootPackageDoesNotLeaveExplicitLayer() {
+        List<ProcessedClassInstance> project = misleadingRootProject();
+
+        service.refineSignalsWithProjectGraph(project);
+
+        assertNull(signalsOf(project.get(2)).getExplicitLayer());
+        assertReason(signalsOf(project.get(2)), RoleSource.PACKAGE_HINT, "service");
+        assertEquals(HexagonalLayer.APPLICATION, signalsOf(project.get(0)).getExplicitLayer());
+        assertEquals(HexagonalLayer.INFRASTRUCTURE, signalsOf(project.get(1)).getExplicitLayer());
+    }
+
+    @Test
+    void domainOnlyModuleKeepsItsLayerAfterRefinement() {
+        ProcessedClassInstance order = buildSimple("com.acme.domain.model", "Order");
+        ProcessedClassInstance pricing = buildSimple("com.acme.domain.services", "PricingService");
+
+        service.refineSignalsWithProjectGraph(List.of(order, pricing));
+
+        assertEquals(HexagonalRole.DOMAIN, signalsOf(order).getHexagonalRole());
+        assertEquals(HexagonalRole.DOMAIN, signalsOf(pricing).getHexagonalRole());
+    }
+
+    @Test
+    void roleSourceIsAlwaysPresentAndExplainsWeakRoles() {
+        assertReason(service.analyzeSignals(null, null), RoleSource.NONE, null);
+        assertReason(
+                analyze("com.acme.util", "Money", JavaFileType.CLASS, LayerAnnotation.OTHER),
+                RoleSource.PURITY, null);
+        assertReason(
+                analyze("com.acme.util", "Labels", JavaFileType.CLASS, LayerAnnotation.OTHER, "Component"),
+                RoleSource.NONE, null);
+        assertReason(
+                analyze("com.acme.web", "OrderController", JavaFileType.CLASS, LayerAnnotation.CONTROLLER, "RestController"),
+                RoleSource.ANNOTATION, "@RestController");
+        assertReason(
+                analyze("com.acme.orders", "OrderFlow", JavaFileType.CLASS, LayerAnnotation.SERVICE, "Service"),
+                RoleSource.LAYER_TYPE, "SERVICE");
+        assertReason(
+                analyze("com.acme.orders.ports", "OrderStore", JavaFileType.INTERFACE, LayerAnnotation.OTHER),
+                RoleSource.PORT_RULE, "ports");
+        assertReason(
+                analyze("com.acme.orders", "OrderTest", JavaFileType.CLASS, LayerAnnotation.TESTING),
+                RoleSource.LAYER_TYPE, "TESTING");
+    }
+
+    @Test
+    void portDirectionFromPackageKeepsPortRuleReason() {
+        ProcessedClassInstance port = buildProcessed(
+                "com.acme.orders.application.ports.output.OrderStore", "OrderStore",
+                "com.acme.orders.application.ports.output",
+                JavaFileType.INTERFACE, LayerAnnotation.OTHER, List.of(),
+                List.of(), List.of(), List.of(), List.of(), Map.of());
+
+        service.refineSignalsWithProjectGraph(List.of(port));
+
+        assertEquals(HexagonalRole.OUTBOUND_PORT, signalsOf(port).getHexagonalRole());
+        assertReason(signalsOf(port), RoleSource.PORT_RULE, "output");
+    }
+
+    /** Inbound port, the controller that uses it, and the given class implementing it, in that order. */
+    private List<ProcessedClassInstance> inboundPortProject(String implPackage, String implName) {
+        String portFqn = "com.acme.orders.application.ports.input.PricePort";
+        String controllerFqn = "com.acme.orders.infrastructure.web.PriceController";
+        String implFqn = implPackage + "." + implName;
+        ProcessedClassInstance port = buildProcessed(
+                portFqn, "PricePort", "com.acme.orders.application.ports.input",
+                JavaFileType.INTERFACE, LayerAnnotation.OTHER, List.of(),
+                List.of(), List.of(controllerFqn, implFqn), List.of(), List.of(), Map.of());
+        ProcessedClassInstance controller = buildProcessed(
+                controllerFqn, "PriceController", "com.acme.orders.infrastructure.web",
+                JavaFileType.CLASS, LayerAnnotation.CONTROLLER, List.of("RestController"),
+                List.of(portFqn), List.of(), List.of(), List.of(), Map.of());
+        ProcessedClassInstance impl = buildProcessed(
+                implFqn, implName, implPackage,
+                JavaFileType.CLASS, LayerAnnotation.OTHER, List.of(),
+                List.of(portFqn), List.of(), List.of("PricePort"), List.of(), Map.of());
+        return List.of(port, controller, impl);
+    }
+
+    private List<ProcessedClassInstance> misleadingRootProject() {
+        return List.of(
+                buildSimple("com.company.domain.app.orders.application", "PlaceOrder"),
+                buildSimple("com.company.domain.app.orders.infrastructure", "OrderStorage"),
+                buildSimple("com.company.domain.app.orders.service", "OrderTotals"));
+    }
+
+    private ProcessedClassInstance buildSimple(String pkg, String name) {
+        return buildProcessed(
+                pkg + "." + name, name, pkg, JavaFileType.CLASS, LayerAnnotation.OTHER,
+                List.of(), List.of(), List.of(), List.of(), List.of(), Map.of());
+    }
+
+    private ClassInstance newClass(
+            String pkg, String name, JavaFileType type, LayerAnnotation layer, String... annotations) {
+        ClassInstance cls = new ClassInstance();
+        cls.setName(name);
+        cls.setPackageName(pkg);
+        cls.setJavaFileType(type);
+        cls.setLayerAnnotation(layer);
+        cls.setAnnotations(List.of(annotations));
+        return cls;
+    }
+
+    private ArchitecturalSignalsDTO analyze(
+            String pkg, String name, JavaFileType type, LayerAnnotation layer, String... annotations) {
+        return service.analyzeSignals(newClass(pkg, name, type, layer, annotations), Map.of());
+    }
+
+    private HexagonalRole roleOf(
+            String pkg, String name, JavaFileType type, LayerAnnotation layer, String... annotations) {
+        return analyze(pkg, name, type, layer, annotations).getHexagonalRole();
+    }
+
+    private ArchitecturalSignalsDTO signalsOf(ProcessedClassInstance pci) {
+        return pci.getClassAnalysisInstance().getArchitecturalSignals();
+    }
+
+    private void assertReason(ArchitecturalSignalsDTO signals, RoleSource source, String evidence) {
+        assertEquals(source, signals.getRoleSource());
+        assertEquals(evidence, signals.getRoleEvidence());
     }
 
     private ProcessedClassInstance buildProcessed(

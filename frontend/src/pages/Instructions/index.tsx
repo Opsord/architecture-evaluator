@@ -105,7 +105,7 @@ const Instructions: React.FC = () => {
                                 <div className="font-mono text-[11px] font-semibold text-primary-dark">02 / HEXAGONAL</div>
                                 <h3 className="text-sm font-bold text-swamp-950">3D Stepped Hexagonal Terraces</h3>
                                 <p className="text-xs sm:text-sm text-swamp-700 leading-relaxed">
-                                    Places Domain at the elevated center surrounded by Application, Ports, and Adapters terraces. Labels each layer clearly and flags outward dependency violations in red.
+                                    Places Domain at the elevated center surrounded by Application, Ports, and Adapters terraces. Labels each layer clearly and flags outward dependency violations in red. Also reports framework and SDK types used in Domain, Application or Ports, with a severity and a suggested fix.
                                 </p>
                             </div>
                             <div className="py-5 md:pl-6 space-y-1.5">

@@ -47,12 +47,18 @@ export {
 export type {
     BuildViolationReportParams,
     ViolationArchitecture,
+    ViolationCoverage,
     ViolationDependency,
     ViolationEndpoint,
+    ViolationEvidence,
     ViolationGroup,
+    ViolationKind,
+    ViolationOffender,
     ViolationReport,
     ViolationRuleId,
     ViolationRuleSummary,
+    ViolationSeverity,
+    ViolationTargetSummary,
 } from "./violationReport.ts";
 
 export const LAYOUT_REGISTRY: readonly LayoutDefinition[] = [

@@ -14,7 +14,7 @@ pnpm build       # tsc -b && vite build
 pnpm preview
 ```
 
-Package manager is **pnpm 12** (`packageManager` in `package.json`). Do not add `package-lock.json`. Node 26 LTS (`>=26`) is required and used in Docker and CI. Linting uses **Oxlint** (`oxlint --type-aware` with `oxlint-tsgolint`) and TypeScript 7. There is **no unit-test script**. Do not run pnpm from the git root.
+Package manager is **pnpm 12** (`packageManager` in `package.json`). Do not add `package-lock.json`. Node 26 LTS (`>=26`) is required and used in Docker and CI. Linting uses **Oxlint** (`oxlint --type-aware` with `oxlint-tsgolint`) and TypeScript 7. Unit tests use Vitest (`pnpm test`, or `pnpm test:coverage` for coverage). Do not run pnpm from the git root.
 
 Dev proxy: `/api/orchestrator` → `http://localhost:8080`. The backend must be running for zip/GitHub analysis. CORS on the backend already allows `5173`.
 

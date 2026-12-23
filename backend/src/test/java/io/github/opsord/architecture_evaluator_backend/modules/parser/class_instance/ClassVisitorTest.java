@@ -221,4 +221,31 @@ class ClassVisitorTest {
         assertEquals(LayerAnnotation.OTHER, result.get(8).getLayerAnnotation());
     }
 
+    @Test
+    void methodAnnotationsAreCollectedSeparatelyFromTypeAnnotations() {
+        String source = """
+            package com.acme.orders;
+
+            @Component
+            public class OrderCreatedListener {
+                @KafkaListener(topics = "orders")
+                public void onOrderCreated(String payload) {}
+
+                @Override
+                public String toString() { return "listener"; }
+
+                static class Nested {
+                    @Scheduled(fixedRate = 1000)
+                    void tick() {}
+                }
+            }
+        """;
+
+        CompilationUnit cu = StaticJavaParser.parse(source);
+        ClassInstance instance = classService.getClassesFromCompUnit(cu).get(0);
+
+        assertEquals(List.of("KafkaListener", "Override"), instance.getMethodAnnotations());
+        assertEquals(List.of("Component"), instance.getAnnotations());
+    }
+
 }

@@ -5,16 +5,23 @@ import LayerLabelsOverlay from "./LayerLabelsOverlay.tsx";
 import type { ViolationReport } from "./layouts/index.ts";
 
 const SAMPLE_REPORT: ViolationReport = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: "2026-01-01T00:00:00.000Z",
     projectName: "Acme Shop",
     architecture: "hexagonal",
     moduleScope: null,
-    totalViolations: 2,
+    totalViolations: 3,
+    edgeViolationCount: 2,
+    externalViolationCount: 1,
     offenderCount: 1,
     summaryByRule: [
         { ruleId: "HEX_DOMAIN_TO_ADAPTER", title: "Domain depends on Adapter", count: 2 },
+        { ruleId: "HEX_DOMAIN_USES_FRAMEWORK", title: "Domain uses a framework or SDK", count: 1 },
     ],
+    summaryBySeverity: { HIGH: 2, MEDIUM: 0, LOW: 1 },
+    topTargets: [],
+    coverage: { totalClasses: 5, byRole: { DOMAIN: 1, UNKNOWN: 4 }, unclassified: 4, domainByPurityOnly: 0 },
+    legacyRoles: true,
     groups: [
         {
             offender: {
@@ -31,6 +38,9 @@ const SAMPLE_REPORT: ViolationReport = {
                     ruleId: "HEX_DOMAIN_TO_ADAPTER",
                     ruleTitle: "Domain depends on Adapter",
                     remediationHint: "Define an outbound port interface.",
+                    severity: "HIGH",
+                    kind: "PERSISTENCE_LEAK",
+                    evidence: { imports: ["com.acme.infra.JpaOrderRepo"], sharedFile: false },
                     dependsOn: {
                         id: "com.acme.infra.JpaOrderRepo",
                         name: "JpaOrderRepo",
@@ -41,10 +51,30 @@ const SAMPLE_REPORT: ViolationReport = {
                     },
                 },
                 {
+                    edgeKey: "external:com.acme.domain.Order:HEX_DOMAIN_USES_FRAMEWORK",
+                    ruleId: "HEX_DOMAIN_USES_FRAMEWORK",
+                    ruleTitle: "Domain uses a framework or SDK",
+                    remediationHint: "Keep Domain free of frameworks.",
+                    severity: "HIGH",
+                    kind: "EXTERNAL_DEPENDENCY",
+                    evidence: { imports: ["org.springframework.stereotype.Component"], sharedFile: false },
+                    dependsOn: {
+                        id: "external:org.springframework.stereotype.Component",
+                        name: "Component",
+                        qualifiedName: "org.springframework.stereotype.Component",
+                        packageName: "org.springframework.stereotype",
+                        zone: "External",
+                        role: "EXTERNAL",
+                    },
+                },
+                {
                     edgeKey: "e2",
                     ruleId: "HEX_DOMAIN_TO_ADAPTER",
                     ruleTitle: "Domain depends on Adapter",
                     remediationHint: "Define an outbound port interface.",
+                    severity: "LOW",
+                    kind: "MISPLACED_TYPE",
+                    evidence: { imports: [], sharedFile: false },
                     dependsOn: {
                         id: "com.acme.infra.StripeClient",
                         name: "StripeClient",
@@ -88,7 +118,7 @@ describe("LayerLabelsOverlay", () => {
         render(
             <LayerLabelsOverlay
                 items={[{ key: "ring-0", label: "Domain", color: "#14b8a6" }]}
-                violationCount={2}
+                violationCount={3}
                 violationReport={SAMPLE_REPORT}
                 onSelectViolationClass={onSelectViolationClass}
             />,
@@ -98,7 +128,7 @@ describe("LayerLabelsOverlay", () => {
         await user.click(screen.getByRole("button", { name: /Layers/i }));
         expect(screen.getByRole("list", { name: "Scene layers" })).toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: /2 architectural violations/i }));
+        await user.click(screen.getByRole("button", { name: /3 architectural violations/i }));
         expect(screen.queryByRole("list", { name: "Scene layers" })).not.toBeInTheDocument();
         expect(screen.getByRole("region", { name: "Architectural violations" })).toBeInTheDocument();
 
@@ -113,6 +143,50 @@ describe("LayerLabelsOverlay", () => {
         expect(screen.getByText("Copied!")).toBeInTheDocument();
     });
 
+    it("shows severities, the external breakdown, unclassified classes and the legacy warning", async () => {
+        const user = userEvent.setup();
+        render(<LayerLabelsOverlay items={[]} violationCount={3} violationReport={SAMPLE_REPORT} />);
+
+        await user.click(screen.getByRole("button", { name: /3 architectural violations/i }));
+
+        expect(screen.getByText("2 between classes, 1 external")).toBeInTheDocument();
+        expect(screen.getByText("4 unclassified classes")).toBeInTheDocument();
+        expect(screen.getByText(/Roles come from an older analysis/)).toBeInTheDocument();
+        expect(screen.getAllByText("HIGH")).toHaveLength(2);
+        expect(screen.getAllByText("LOW")).toHaveLength(1);
+        expect(screen.getByText("Component")).toBeInTheDocument();
+        expect(screen.getByText("(External)")).toBeInTheDocument();
+    });
+
+    it("keeps the reliability notices visible when there are no violations", () => {
+        const cleanReport: ViolationReport = {
+            ...SAMPLE_REPORT,
+            totalViolations: 0,
+            edgeViolationCount: 0,
+            externalViolationCount: 0,
+            offenderCount: 0,
+            summaryByRule: [],
+            summaryBySeverity: { HIGH: 0, MEDIUM: 0, LOW: 0 },
+            groups: [],
+        };
+        const { rerender } = render(
+            <LayerLabelsOverlay items={[]} violationCount={0} violationReport={cleanReport} />,
+        );
+        expect(screen.getByText("0 violations")).toBeInTheDocument();
+        expect(screen.getByText("4 unclassified classes")).toBeInTheDocument();
+        expect(screen.getByText(/Roles come from an older analysis/)).toBeInTheDocument();
+
+        rerender(
+            <LayerLabelsOverlay
+                items={[]}
+                violationCount={0}
+                violationReport={{ ...cleanReport, coverage: undefined, legacyRoles: false }}
+            />,
+        );
+        expect(screen.queryByText(/unclassified/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/older analysis/)).not.toBeInTheDocument();
+    });
+
     it("triggers .md and .json file downloads with deferred blob URL revocation", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -125,12 +199,12 @@ describe("LayerLabelsOverlay", () => {
         render(
             <LayerLabelsOverlay
                 items={[]}
-                violationCount={2}
+                violationCount={3}
                 violationReport={SAMPLE_REPORT}
             />,
         );
 
-        await user.click(screen.getByRole("button", { name: /2 architectural violations/i }));
+        await user.click(screen.getByRole("button", { name: /3 architectural violations/i }));
         await user.click(screen.getByRole("button", { name: /\.md/i }));
         await user.click(screen.getByRole("button", { name: /\.json/i }));
 
@@ -160,12 +234,12 @@ describe("LayerLabelsOverlay", () => {
         render(
             <LayerLabelsOverlay
                 items={[]}
-                violationCount={2}
+                violationCount={3}
                 violationReport={SAMPLE_REPORT}
             />,
         );
 
-        await user.click(screen.getByRole("button", { name: /2 architectural violations/i }));
+        await user.click(screen.getByRole("button", { name: /3 architectural violations/i }));
         await user.click(screen.getByRole("button", { name: /Copy Markdown/i }));
         expect(await screen.findByText("Copy failed")).toBeInTheDocument();
 

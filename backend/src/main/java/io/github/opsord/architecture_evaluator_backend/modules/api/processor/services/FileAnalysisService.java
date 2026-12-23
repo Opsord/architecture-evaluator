@@ -43,6 +43,7 @@ public class FileAnalysisService {
             return List.of();
         }
 
+        String filePath = toPortablePath(fileInstance.getFilePath());
         List<ProcessedClassInstance> result = new ArrayList<>(fileInstance.getClasses().size());
         for (var classInstance : fileInstance.getClasses()) {
             ClassAnalysisInstance analysis = classAnalysisService.analyseClassInstance(
@@ -55,6 +56,7 @@ public class FileAnalysisService {
             ProcessedClassInstance pci = new ProcessedClassInstance();
             pci.setClassInstance(classInstance);
             pci.setClassAnalysisInstance(analysis);
+            pci.setFilePath(filePath);
             result.add(pci);
         }
 
@@ -71,6 +73,7 @@ public class FileAnalysisService {
             return List.of();
         }
 
+        String filePath = toPortablePath(fileInstance.getFilePath());
         List<ProcessedClassInstance> result = new ArrayList<>(fileInstance.getClasses().size());
         for (var classInstance : fileInstance.getClasses()) {
             ClassAnalysisInstance analysis = classAnalysisService.analyseClassInstance(
@@ -83,10 +86,15 @@ public class FileAnalysisService {
             ProcessedClassInstance pci = new ProcessedClassInstance();
             pci.setClassInstance(classInstance);
             pci.setClassAnalysisInstance(analysis);
+            pci.setFilePath(filePath);
             result.add(pci);
         }
 
         return result;
+    }
+
+    private String toPortablePath(String filePath) {
+        return filePath != null ? filePath.replace('\\', '/') : null;
     }
 
     private int[] computeBasicMetrics(FileInstance fileInstance) {

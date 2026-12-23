@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @RequiredArgsConstructor
@@ -177,6 +178,7 @@ public class ClassVisitor extends VoidVisitorAdapter<List<ClassInstance>> {
     private void setAnnotationsAndLayer(TypeDeclaration<?> declaration, ClassInstance instance) {
         List<String> annotations = annotationService.getAnnotationsFromClass(declaration);
         instance.setAnnotations(annotations);
+        instance.setMethodAnnotations(collectMethodAnnotations(declaration));
         if (annotations == null) {
             instance.setLayerAnnotation(LayerAnnotation.UNKNOWN);
             return;
@@ -191,7 +193,7 @@ public class ClassVisitor extends VoidVisitorAdapter<List<ClassInstance>> {
             instance.setLayerAnnotation(LayerAnnotation.REPOSITORY);
         } else if (annotations.stream().anyMatch(CONTROLLER_ANNOTATIONS::contains)) {
             instance.setLayerAnnotation(LayerAnnotation.CONTROLLER);
-        } else if (isSpringDataRepositoryInterface(instance)) {
+        } else if (findSpringDataSupertype(instance).isPresent()) {
             instance.setLayerAnnotation(LayerAnnotation.REPOSITORY);
         } else if (annotations.stream().anyMatch(TESTING_CLASS_ANNOTATIONS::contains)
                 || hasDirectTestMethod(declaration)) {
@@ -201,12 +203,22 @@ public class ClassVisitor extends VoidVisitorAdapter<List<ClassInstance>> {
         }
     }
 
-    private boolean isSpringDataRepositoryInterface(ClassInstance instance) {
+    /** Returns the Spring Data interface that the given interface extends directly, if any. */
+    public static Optional<String> findSpringDataSupertype(ClassInstance instance) {
         if (instance.getJavaFileType() != JavaFileType.INTERFACE || instance.getSuperClasses() == null) {
-            return false;
+            return Optional.empty();
         }
         return instance.getSuperClasses().stream()
-                .anyMatch(SPRING_DATA_REPOSITORY_INTERFACES::contains);
+                .filter(SPRING_DATA_REPOSITORY_INTERFACES::contains)
+                .findFirst();
+    }
+
+    private List<String> collectMethodAnnotations(TypeDeclaration<?> declaration) {
+        return declaration.getMethods().stream()
+                .flatMap(method -> method.getAnnotations().stream())
+                .map(AnnotationExpr::getNameAsString)
+                .distinct()
+                .toList();
     }
 
     private boolean hasDirectTestMethod(TypeDeclaration<?> declaration) {

@@ -108,6 +108,11 @@ function isPortRole(role: HexagonalRole): boolean {
     return role === "PORT" || role === "INBOUND_PORT" || role === "OUTBOUND_PORT";
 }
 
+/** Ring 0 also hosts unclassified classes, which keep their `UNKNOWN` role. */
+function isCoreRingRole(role: HexagonalRole): boolean {
+    return role === "DOMAIN" || role === "UNKNOWN";
+}
+
 function extractModuleSegment(
     unit: ProcessedClassInstance,
     prefixInfo: ModulePrefixInfo,
@@ -160,6 +165,7 @@ function addCubeToConcentricScene(
         ringLabel: RING_SHORT_LABELS[ringIndex],
         role,
         isPort: isPortRole(role),
+        explicitLayer: unit.classAnalysisInstance?.architecturalSignals?.explicitLayer,
     };
 }
 
@@ -294,7 +300,7 @@ function assignRoleToSector(sector: SectorBucket, item: RoleItem) {
             sector.adapters.push(item);
             break;
         default:
-            sector.domain.push({ unit: item.unit, role: "DOMAIN" });
+            sector.domain.push(item);
             break;
     }
 }
@@ -408,7 +414,7 @@ export function computeConcentricLayout(
         if (role === "TESTING") {
             testUnits.push(unit);
         } else {
-            nonTestItems.push({ unit, role: role === "UNKNOWN" ? "DOMAIN" : role });
+            nonTestItems.push({ unit, role });
         }
     }
 
@@ -438,7 +444,7 @@ export function computeConcentricLayout(
     let r3Inner: number;
     let r3Outer: number;
 
-    const domainCount = nonTestItems.filter((i) => i.role === "DOMAIN").length;
+    const domainCount = nonTestItems.filter((i) => isCoreRingRole(i.role)).length;
     const appCount = nonTestItems.filter((i) => i.role === "APPLICATION").length;
     const inboundPortCount = nonTestItems.filter((i) => i.role === "INBOUND_PORT").length;
     const outboundPortCount = nonTestItems.filter((i) => i.role === "OUTBOUND_PORT").length;
@@ -602,7 +608,7 @@ export function computeConcentricLayout(
             });
         }
     } else {
-        const domainItems = nonTestItems.filter((i) => i.role === "DOMAIN");
+        const domainItems = nonTestItems.filter((i) => isCoreRingRole(i.role));
         const applicationItems = nonTestItems.filter((i) => i.role === "APPLICATION");
         const inboundPortItems = nonTestItems.filter((i) => i.role === "INBOUND_PORT");
         const outboundPortItems = nonTestItems.filter((i) => i.role === "OUTBOUND_PORT");
