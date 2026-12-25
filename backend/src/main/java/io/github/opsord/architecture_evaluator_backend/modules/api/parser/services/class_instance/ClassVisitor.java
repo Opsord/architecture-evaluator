@@ -214,6 +214,9 @@ public class ClassVisitor extends VoidVisitorAdapter<List<ClassInstance>> {
     }
 
     private List<String> collectMethodAnnotations(TypeDeclaration<?> declaration) {
+        if (declaration == null) {
+            return List.of();
+        }
         return declaration.getMethods().stream()
                 .flatMap(method -> method.getAnnotations().stream())
                 .map(AnnotationExpr::getNameAsString)

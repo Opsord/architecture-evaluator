@@ -35,7 +35,7 @@ public class ImportClassifierService {
             return classified;
         }
         Set<String> declaredDeps = new HashSet<>();
-        if (packageJson != null && packageJson.isPresent()) {
+        if (packageJson.isPresent()) {
             if (packageJson.get().getDependencies() != null) {
                 declaredDeps.addAll(packageJson.get().getDependencies().keySet());
             }

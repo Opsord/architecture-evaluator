@@ -55,36 +55,25 @@ public class ScannerService {
             return;
         }
 
-        File[] subDirectories = directory.listFiles(File::isDirectory);
         int sizeBeforeChildren = detected.size();
+        collectChildProjects(directory, basePath, detected);
+
         boolean hasPackageJson = new File(directory, "package.json").isFile();
-
-        if (hasPackageJson) {
-            // Check child directories first so a monorepo root package.json never hides child Java/Node projects
-            if (subDirectories != null) {
-                for (File subDir : subDirectories) {
-                    if (DEFAULT_IGNORED_FOLDERS.contains(subDir.getName())) {
-                        continue;
-                    }
-                    collectProjects(subDir, basePath, detected);
-                }
-            }
-            // If no child subprojects were found and this directory has analyzable Node/TS code, register it
-            if (detected.size() == sizeBeforeChildren && hasAnalyzableNodeSource(directory)) {
-                ProjectLanguage lang = detectNodeLanguage(directory);
-                detected.add(new DetectedProject(directory, relPath, lang));
-            }
-            return;
+        if (hasPackageJson && detected.size() == sizeBeforeChildren && hasAnalyzableNodeSource(directory)) {
+            ProjectLanguage lang = detectNodeLanguage(directory);
+            detected.add(new DetectedProject(directory, relPath, lang));
         }
+    }
 
+    private void collectChildProjects(File directory, Path basePath, List<DetectedProject> detected) {
+        File[] subDirectories = directory.listFiles(File::isDirectory);
         if (subDirectories == null) {
             return;
         }
         for (File subDir : subDirectories) {
-            if (DEFAULT_IGNORED_FOLDERS.contains(subDir.getName())) {
-                continue;
+            if (!DEFAULT_IGNORED_FOLDERS.contains(subDir.getName())) {
+                collectProjects(subDir, basePath, detected);
             }
-            collectProjects(subDir, basePath, detected);
         }
     }
 

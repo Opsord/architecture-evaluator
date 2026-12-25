@@ -33,6 +33,11 @@ public class AnalysisJobService {
     private static final long FINISHED_JOB_TTL_MS = 2 * 60 * 1000L;
     private static final long CLEANUP_INTERVAL_SECONDS = 60L;
     private static final int DEFAULT_MAX_ACTIVE_JOBS = 12;
+    private static final String STATUS_QUEUED = "QUEUED";
+    private static final String STATUS_RUNNING = "RUNNING";
+    private static final String STATUS_COMPLETED = "COMPLETED";
+    private static final String STATUS_FAILED = "FAILED";
+    private static final String STATUS_CANCELLED = "CANCELLED";
 
     private final FileManagerService fileManagerService;
     private final ProjectIngestionService projectIngestionService;
@@ -61,7 +66,7 @@ public class AnalysisJobService {
         this.projectIngestionService = projectIngestionService;
         this.orchestratorService = orchestratorService;
         this.maxActiveJobs = Math.max(1, maxActiveJobs);
-        int poolSize = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+        int poolSize = Math.clamp(Runtime.getRuntime().availableProcessors(), 2, 4);
         AtomicInteger threadCounter = new AtomicInteger(1);
         this.executor = Executors.newFixedThreadPool(poolSize, runnable -> {
             Thread thread = new Thread(runnable, "archev-analysis-job-" + threadCounter.getAndIncrement());
@@ -153,39 +158,57 @@ public class AnalysisJobService {
         JobEntry entry = new JobEntry(jobId, initialStage, initialProgress, initialDetail, onEarlyCancelCleanup);
         jobs.put(jobId, entry);
 
-        Future<?> future = executor.submit(() -> {
-            if (!entry.markStarted()) {
-                entry.runEarlyCancelCleanupOnce();
-                return;
-            }
-            try {
-                AnalysisProgressListener listener = (stage, progress, detail) -> {
-                    if (entry.isCancelled() || Thread.currentThread().isInterrupted()) {
-                        throw new AnalysisCancelledException();
-                    }
-                    entry.updateProgress(stage, progress, detail);
-                };
-                ProjectAnalysisInstance result = task.run(listener);
-                if (entry.isCancelled() || Thread.currentThread().isInterrupted()) {
-                    entry.markCancelled();
-                } else {
-                    entry.markCompleted(result);
-                }
-            } catch (AnalysisCancelledException e) {
-                entry.markCancelled();
-            } catch (Exception e) {
-                if (entry.isCancelled() || Thread.currentThread().isInterrupted()) {
-                    entry.markCancelled();
-                } else {
-                    logger.warn("Analysis job {} failed: {}", jobId, e.getMessage());
-                    entry.markFailed(e.getMessage() != null && !e.getMessage().isBlank()
-                            ? e.getMessage()
-                            : "An unexpected error occurred while analyzing the project.");
-                }
-            }
-        });
+        Future<?> future = executor.submit(() -> executeJob(jobId, entry, task));
         entry.setFuture(future);
         return jobId;
+    }
+
+    private void executeJob(String jobId, JobEntry entry, JobTask task) {
+        if (!entry.markStarted()) {
+            entry.runEarlyCancelCleanupOnce();
+            return;
+        }
+        try {
+            ProjectAnalysisInstance result = task.run(createJobListener(entry));
+            finishJob(entry, result);
+        } catch (AnalysisCancelledException e) {
+            entry.markCancelled();
+        } catch (Exception e) {
+            handleJobFailure(jobId, entry, e);
+        }
+    }
+
+    private AnalysisProgressListener createJobListener(JobEntry entry) {
+        return (stage, progress, detail) -> {
+            if (isJobAborted(entry)) {
+                throw new AnalysisCancelledException();
+            }
+            entry.updateProgress(stage, progress, detail);
+        };
+    }
+
+    private void finishJob(JobEntry entry, ProjectAnalysisInstance result) {
+        if (isJobAborted(entry)) {
+            entry.markCancelled();
+        } else {
+            entry.markCompleted(result);
+        }
+    }
+
+    private void handleJobFailure(String jobId, JobEntry entry, Exception e) {
+        if (isJobAborted(entry)) {
+            entry.markCancelled();
+            return;
+        }
+        logger.warn("Analysis job {} failed: {}", jobId, e.getMessage());
+        String message = (e.getMessage() != null && !e.getMessage().isBlank())
+                ? e.getMessage()
+                : "An unexpected error occurred while analyzing the project.";
+        entry.markFailed(message);
+    }
+
+    private boolean isJobAborted(JobEntry entry) {
+        return entry.isCancelled() || Thread.currentThread().isInterrupted();
     }
 
     private void ensureCapacity(Runnable onRejectCleanup) {
@@ -227,7 +250,7 @@ public class AnalysisJobService {
         private final AtomicBoolean cleanupRan = new AtomicBoolean(false);
         private boolean started = false;
         private boolean cancelled = false;
-        private String status = "QUEUED";
+        private String status = STATUS_QUEUED;
         private String stage;
         private int progress;
         private String detail;
@@ -266,7 +289,7 @@ public class AnalysisJobService {
                 return false;
             }
             this.started = true;
-            this.status = "RUNNING";
+            this.status = STATUS_RUNNING;
             return true;
         }
 
@@ -274,11 +297,11 @@ public class AnalysisJobService {
             if (cancelled) {
                 return;
             }
-            this.status = "RUNNING";
+            this.status = STATUS_RUNNING;
             if (stage != null) {
                 this.stage = stage;
             }
-            this.progress = Math.max(0, Math.min(99, progress));
+            this.progress = Math.clamp(progress, 0, 99);
             if (detail != null) {
                 this.detail = detail;
             }
@@ -288,8 +311,8 @@ public class AnalysisJobService {
             if (cancelled) {
                 return;
             }
-            this.status = "COMPLETED";
-            this.stage = "COMPLETED";
+            this.status = STATUS_COMPLETED;
+            this.stage = STATUS_COMPLETED;
             this.progress = 100;
             this.detail = "Analysis complete";
             this.result = result;
@@ -300,16 +323,16 @@ public class AnalysisJobService {
             if (cancelled) {
                 return;
             }
-            this.status = "FAILED";
-            this.stage = "FAILED";
+            this.status = STATUS_FAILED;
+            this.stage = STATUS_FAILED;
             this.error = error;
             this.finishedAtMs = Instant.now().toEpochMilli();
         }
 
         private synchronized void markCancelled() {
             this.cancelled = true;
-            this.status = "CANCELLED";
-            this.stage = "CANCELLED";
+            this.status = STATUS_CANCELLED;
+            this.stage = STATUS_CANCELLED;
             this.detail = "Analysis cancelled";
             this.result = null;
             this.finishedAtMs = Instant.now().toEpochMilli();
@@ -320,8 +343,8 @@ public class AnalysisJobService {
             boolean shouldCleanupNow;
             synchronized (this) {
                 this.cancelled = true;
-                this.status = "CANCELLED";
-                this.stage = "CANCELLED";
+                this.status = STATUS_CANCELLED;
+                this.stage = STATUS_CANCELLED;
                 this.detail = "Analysis cancelled";
                 this.result = null;
                 this.finishedAtMs = Instant.now().toEpochMilli();
@@ -347,7 +370,7 @@ public class AnalysisJobService {
         }
 
         private synchronized boolean isActive() {
-            return "QUEUED".equals(status) || "RUNNING".equals(status);
+            return STATUS_QUEUED.equals(status) || STATUS_RUNNING.equals(status);
         }
 
         private synchronized boolean isExpired(long nowMs) {

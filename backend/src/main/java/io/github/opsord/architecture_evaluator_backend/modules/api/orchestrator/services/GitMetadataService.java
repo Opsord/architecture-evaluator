@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Extracts Git metadata directly from {@code .git} files (no external {@code git} CLI required).
@@ -18,28 +20,29 @@ import java.util.Optional;
 public class GitMetadataService {
 
     public Optional<GitMetadataDTO> extractFromDirectory(File rootDir, String sourceType) {
-        if (rootDir == null || !rootDir.isDirectory()) {
+        Path canonicalRoot = resolveExistingDirectory(rootDir);
+        if (canonicalRoot == null) {
             return Optional.empty();
         }
-        File gitDir = findGitDir(rootDir);
-        if (gitDir == null || !gitDir.isDirectory()) {
+        Path gitDir = findGitDir(canonicalRoot);
+        if (gitDir == null) {
             return Optional.empty();
         }
 
         String branch = null;
         String commitHash = null;
-        String repositoryUrl = extractOriginUrl(new File(gitDir, "config"));
+        String repositoryUrl = extractOriginUrl(gitDir);
 
-        File headFile = new File(gitDir, "HEAD");
-        if (headFile.isFile()) {
+        Path headFile = resolveContainedFile(gitDir, "HEAD");
+        if (headFile != null) {
             try {
-                String headContent = Files.readString(headFile.toPath(), StandardCharsets.UTF_8).trim();
+                String headContent = Files.readString(headFile, StandardCharsets.UTF_8).trim();
                 if (headContent.startsWith("ref:")) {
                     String ref = headContent.substring(4).trim();
                     branch = ref.startsWith("refs/heads/") ? ref.substring("refs/heads/".length()) : ref;
                     commitHash = resolveRefHash(gitDir, ref);
                 } else if (headContent.matches("^[0-9a-fA-F]{7,40}$")) {
-                    commitHash = headContent.substring(0, Math.min(8, headContent.length()));
+                    commitHash = abbreviateHash(headContent);
                 }
             } catch (IOException ignored) {
                 // Best-effort metadata extraction
@@ -58,84 +61,142 @@ public class GitMetadataService {
                 .build());
     }
 
-    private File findGitDir(File rootDir) {
-        File direct = resolveGitEntry(rootDir, new File(rootDir, ".git"));
+    private Path resolveExistingDirectory(File dir) {
+        if (dir == null) {
+            return null;
+        }
+        try {
+            Path real = dir.toPath().toRealPath();
+            return Files.isDirectory(real) ? real : null;
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private Path findGitDir(Path canonicalRoot) {
+        Path direct = resolveGitEntry(canonicalRoot, canonicalRoot.resolve(".git"));
         if (direct != null) {
             return direct;
         }
         // Check one level down (e.g. extracted ZIP with single top-level folder)
-        File[] children = rootDir.listFiles(File::isDirectory);
-        if (children != null && children.length == 1) {
-            return resolveGitEntry(rootDir, new File(children[0], ".git"));
+        try (Stream<Path> children = Files.list(canonicalRoot)) {
+            List<Path> dirs = children
+                    .filter(Files::isDirectory)
+                    .limit(2)
+                    .toList();
+            if (dirs.size() == 1) {
+                Path child = dirs.get(0).normalize();
+                if (child.startsWith(canonicalRoot)) {
+                    return resolveGitEntry(canonicalRoot, child.resolve(".git"));
+                }
+            }
+        } catch (IOException ignored) {
+            // Best-effort metadata extraction
         }
         return null;
     }
 
-    private File resolveGitEntry(File rootDir, File gitEntry) {
-        if (gitEntry.isDirectory()) {
-            return gitEntry;
+    private Path resolveGitEntry(Path canonicalRoot, Path gitEntry) {
+        Path normalizedEntry = gitEntry.normalize();
+        if (!normalizedEntry.startsWith(canonicalRoot)) {
+            return null;
+        }
+        if (Files.isDirectory(normalizedEntry)) {
+            return toRealPathWithin(canonicalRoot, normalizedEntry);
         }
         // Support worktrees/submodules where .git is a file containing "gitdir: <path>" within rootDir
-        if (gitEntry.isFile()) {
-            try {
-                String content = Files.readString(gitEntry.toPath(), StandardCharsets.UTF_8).trim();
-                if (content.startsWith("gitdir:")) {
-                    String rawTarget = content.substring("gitdir:".length()).trim();
-                    File target = new File(rawTarget);
-                    if (!target.isAbsolute()) {
-                        target = new File(gitEntry.getParentFile(), rawTarget);
-                    }
-                    String canonicalRoot = rootDir.getCanonicalPath();
-                    String canonicalTarget = target.getCanonicalPath();
-                    if (canonicalTarget.startsWith(canonicalRoot + File.separator) && target.isDirectory()) {
-                        return target;
-                    }
-                }
-            } catch (IOException ignored) {
-                // Ignore unreadable .git file
-            }
+        if (Files.isRegularFile(normalizedEntry)) {
+            return resolveGitDirPointer(canonicalRoot, normalizedEntry);
         }
         return null;
     }
 
-    private String resolveRefHash(File gitDir, String ref) throws IOException {
+    private Path resolveGitDirPointer(Path canonicalRoot, Path gitFile) {
+        try {
+            String content = Files.readString(gitFile, StandardCharsets.UTF_8).trim();
+            if (!content.startsWith("gitdir:")) {
+                return null;
+            }
+            String rawTarget = content.substring("gitdir:".length()).trim();
+            Path target = Path.of(rawTarget);
+            if (!target.isAbsolute()) {
+                Path parent = gitFile.getParent();
+                if (parent == null) {
+                    return null;
+                }
+                target = parent.resolve(rawTarget);
+            }
+            Path realTarget = toRealPathWithin(canonicalRoot, target);
+            return realTarget != null && Files.isDirectory(realTarget) ? realTarget : null;
+        } catch (IOException | IllegalArgumentException ignored) {
+            // Ignore unreadable or invalid .git pointer file
+            return null;
+        }
+    }
+
+    private Path resolveContainedFile(Path canonicalBase, String relativePath) {
+        if (relativePath == null || relativePath.isBlank() || relativePath.contains("..")) {
+            return null;
+        }
+        Path candidate = canonicalBase.resolve(relativePath).normalize();
+        if (!candidate.startsWith(canonicalBase)) {
+            return null;
+        }
+        Path real = toRealPathWithin(canonicalBase, candidate);
+        return real != null && Files.isRegularFile(real) ? real : null;
+    }
+
+    private Path toRealPathWithin(Path canonicalBase, Path candidate) {
+        try {
+            Path real = candidate.toRealPath();
+            return real.startsWith(canonicalBase) ? real : null;
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private String resolveRefHash(Path gitDir, String ref) throws IOException {
         if (ref == null || !ref.startsWith("refs/") || ref.contains("..")) {
             return null;
         }
-        File refFile = new File(gitDir, ref);
-        String canonicalGitDir = gitDir.getCanonicalPath();
-        String canonicalRefFile = refFile.getCanonicalPath();
-        if (!canonicalRefFile.startsWith(canonicalGitDir + File.separator)) {
+        Path refFile = resolveContainedFile(gitDir, ref);
+        if (refFile != null) {
+            String fullHash = Files.readString(refFile, StandardCharsets.UTF_8).trim();
+            return abbreviateHash(fullHash);
+        }
+        return resolvePackedRefHash(gitDir, ref);
+    }
+
+    private String resolvePackedRefHash(Path gitDir, String ref) throws IOException {
+        Path packedRefs = resolveContainedFile(gitDir, "packed-refs");
+        if (packedRefs == null) {
             return null;
         }
-        if (refFile.isFile()) {
-            String fullHash = Files.readString(refFile.toPath(), StandardCharsets.UTF_8).trim();
-            return fullHash.length() >= 7 ? fullHash.substring(0, Math.min(8, fullHash.length())) : fullHash;
-        }
-        File packedRefs = new File(gitDir, "packed-refs");
-        if (packedRefs.isFile()) {
-            List<String> lines = Files.readAllLines(packedRefs.toPath(), StandardCharsets.UTF_8);
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("^")) {
-                    continue;
-                }
-                String[] parts = trimmed.split("\\s+");
-                if (parts.length == 2 && parts[1].equals(ref)) {
-                    String fullHash = parts[0];
-                    return fullHash.length() >= 7 ? fullHash.substring(0, Math.min(8, fullHash.length())) : fullHash;
-                }
+        List<String> lines = Files.readAllLines(packedRefs, StandardCharsets.UTF_8);
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("^")) {
+                continue;
+            }
+            String[] parts = trimmed.split("\\s+");
+            if (parts.length == 2 && parts[1].equals(ref)) {
+                return abbreviateHash(parts[0]);
             }
         }
         return null;
     }
 
-    private String extractOriginUrl(File configFile) {
-        if (!configFile.isFile()) {
+    private String abbreviateHash(String fullHash) {
+        return fullHash.length() >= 7 ? fullHash.substring(0, Math.min(8, fullHash.length())) : fullHash;
+    }
+
+    private String extractOriginUrl(Path gitDir) {
+        Path configFile = resolveContainedFile(gitDir, "config");
+        if (configFile == null) {
             return null;
         }
         try {
-            List<String> lines = Files.readAllLines(configFile.toPath(), StandardCharsets.UTF_8);
+            List<String> lines = Files.readAllLines(configFile, StandardCharsets.UTF_8);
             boolean inOrigin = false;
             for (String line : lines) {
                 String trimmed = line.trim();

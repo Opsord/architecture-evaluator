@@ -24,39 +24,49 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 public class ArchitecturalSignalsService {
 
+    private static final String ANNOTATION_REPOSITORY = "Repository";
+    private static final String ANNOTATION_ENTITY = "Entity";
+    private static final String ANNOTATION_DOCUMENT = "Document";
+    private static final String ANNOTATION_KAFKA_LISTENER = "KafkaListener";
+    private static final String ANNOTATION_RABBIT_LISTENER = "RabbitListener";
+    private static final String ANNOTATION_JMS_LISTENER = "JmsListener";
+    private static final String SEGMENT_APPLICATION = "application";
+
     private static final Set<String> FRAMEWORK_ANNOTATIONS = Set.of(
             "Controller", "RestController", "ControllerAdvice", "RestControllerAdvice",
-            "Service", "Repository", "Component", "Configuration", "Bean",
-            "SpringBootApplication", "Entity", "Document", "Table", "Embeddable",
-            "MappedSuperclass", "FeignClient", "KafkaListener", "RabbitListener",
-            "JmsListener", "Scheduled", "EnableWebSecurity", "WebFilter",
+            "Service", ANNOTATION_REPOSITORY, "Component", "Configuration", "Bean",
+            "SpringBootApplication", ANNOTATION_ENTITY, ANNOTATION_DOCUMENT, "Table", "Embeddable",
+            "MappedSuperclass", "FeignClient", ANNOTATION_KAFKA_LISTENER, ANNOTATION_RABBIT_LISTENER,
+            ANNOTATION_JMS_LISTENER, "Scheduled", "EnableWebSecurity", "WebFilter",
             "Injectable", "Module", "Resolver", "WebSocketGateway"
     );
 
     private static final Set<String> DRIVING_ANNOTATIONS = Set.of(
             "Controller", "RestController", "ControllerAdvice", "RestControllerAdvice",
-            "KafkaListener", "RabbitListener", "JmsListener", "Scheduled", "WebFilter",
-            "Resolver", "WebSocketGateway"
+            ANNOTATION_KAFKA_LISTENER, ANNOTATION_RABBIT_LISTENER, ANNOTATION_JMS_LISTENER,
+            "Scheduled", "WebFilter", "Resolver", "WebSocketGateway"
     );
 
     private static final Set<String> DRIVEN_ANNOTATIONS = Set.of(
-            "Repository", "Entity", "Document", "Configuration", "FeignClient", "EnableWebSecurity"
+            ANNOTATION_REPOSITORY, ANNOTATION_ENTITY, ANNOTATION_DOCUMENT,
+            "Configuration", "FeignClient", "EnableWebSecurity"
     );
 
     // @Scheduled is left out on purpose: it would exempt whole application services from the analysis
     private static final Set<String> DRIVING_METHOD_ANNOTATIONS = Set.of(
-            "KafkaListener", "RabbitListener", "JmsListener"
+            ANNOTATION_KAFKA_LISTENER, ANNOTATION_RABBIT_LISTENER, ANNOTATION_JMS_LISTENER
     );
 
     // Names shared with other libraries (e.g. Swagger's @Schema): they count only with an ENTITY/DOCUMENT layer
     private static final Set<String> PERSISTENCE_LAYER_ANNOTATIONS = Set.of(
-            "Entity", "Document", "Schema", "Table", "Model"
+            ANNOTATION_ENTITY, ANNOTATION_DOCUMENT, "Schema", "Table", "Model"
     );
 
     private static final Set<String> INFRASTRUCTURE_IMPORT_PREFIXES = Set.of(
@@ -149,7 +159,7 @@ public class ArchitecturalSignalsService {
     );
 
     private static final Set<String> APPLICATION_PACKAGE_SEGMENTS = Set.of(
-            "application", "app", "usecase", "usecases", "service", "services", "orchestrator"
+            SEGMENT_APPLICATION, "app", "usecase", "usecases", "service", "services", "orchestrator"
     );
 
     private static final Set<String> DOMAIN_PACKAGE_SEGMENTS = Set.of(
@@ -182,16 +192,38 @@ public class ArchitecturalSignalsService {
 
         // Pass 0: re-evaluate roles without a root package whose name looks like a layer
         List<String> misleadingRoot = findMisleadingRoot(processedClasses);
-        if (!misleadingRoot.isEmpty()) {
-            for (ProcessedClassInstance pci : processedClasses) {
-                ArchitecturalSignalsDTO signals = getSignals(pci);
-                if (signals != null && pci.getClassInstance() != null) {
-                    ClassInstance cls = pci.getClassInstance();
-                    applyRole(signals, cls, segmentsAfterRoot(cls, misleadingRoot), signals.isDomainPure());
-                }
+        reevaluateWithoutMisleadingRoot(processedClasses, misleadingRoot);
+
+        Map<String, ProcessedClassInstance> byId = indexById(processedClasses);
+        Map<String, Set<String>> directImplementorsByInterfaceId = new HashMap<>();
+        Map<String, Set<String>> subclassesBySuperId = new HashMap<>();
+        buildInheritanceGraph(processedClasses, byId, directImplementorsByInterfaceId, subclassesBySuperId);
+
+        Map<String, List<ProcessedClassInstance>> implementorsByInterfaceId =
+                expandImplementorsTransitively(directImplementorsByInterfaceId, subclassesBySuperId, byId);
+
+        // Pass 1: classify interfaces structurally into INBOUND_PORT / OUTBOUND_PORT
+        classifyPortsFromGraph(processedClasses, byId, implementorsByInterfaceId, misleadingRoot);
+
+        // Pass 2: promote concrete/abstract classes implementing an INBOUND_PORT to APPLICATION
+        promoteInboundPortImplementors(byId, implementorsByInterfaceId, misleadingRoot);
+    }
+
+    private void reevaluateWithoutMisleadingRoot(
+            List<ProcessedClassInstance> processedClasses, List<String> misleadingRoot) {
+        if (misleadingRoot.isEmpty()) {
+            return;
+        }
+        for (ProcessedClassInstance pci : processedClasses) {
+            ArchitecturalSignalsDTO signals = getSignals(pci);
+            if (signals != null && pci.getClassInstance() != null) {
+                ClassInstance cls = pci.getClassInstance();
+                applyRole(signals, cls, segmentsAfterRoot(cls, misleadingRoot), signals.isDomainPure());
             }
         }
+    }
 
+    private Map<String, ProcessedClassInstance> indexById(List<ProcessedClassInstance> processedClasses) {
         Map<String, ProcessedClassInstance> byId = new HashMap<>();
         for (ProcessedClassInstance pci : processedClasses) {
             String id = resolveId(pci);
@@ -199,204 +231,243 @@ public class ArchitecturalSignalsService {
                 byId.put(id, pci);
             }
         }
+        return byId;
+    }
 
-        // Build direct interface-implementation and superclass-extension relationships
-        Map<String, Set<String>> directImplementorsByInterfaceId = new HashMap<>();
-        Map<String, Set<String>> subclassesBySuperId = new HashMap<>();
-
+    private void buildInheritanceGraph(
+            List<ProcessedClassInstance> processedClasses,
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, Set<String>> directImplementorsByInterfaceId,
+            Map<String, Set<String>> subclassesBySuperId) {
         for (ProcessedClassInstance pci : processedClasses) {
-            if (pci == null) {
-                continue;
-            }
             String clsId = resolveId(pci);
-            ClassInstance cls = pci.getClassInstance();
+            ClassInstance cls = pci != null ? pci.getClassInstance() : null;
             if (clsId == null || cls == null) {
                 continue;
             }
             List<String> deps = cls.getClassDependencies() != null ? cls.getClassDependencies() : Collections.emptyList();
+            recordImplementedInterfaces(clsId, cls, deps, byId, directImplementorsByInterfaceId);
+            recordSuperTypes(clsId, cls, deps, byId, directImplementorsByInterfaceId, subclassesBySuperId);
+        }
+    }
 
-            // Concrete/abstract classes implementing interfaces
-            if (cls.getImplementedInterfaces() != null && !cls.getImplementedInterfaces().isEmpty()) {
-                for (String rawIface : cls.getImplementedInterfaces()) {
-                    String matchedId = resolveRelatedTypeId(rawIface, deps, byId, JavaFileType.INTERFACE);
-                    if (matchedId != null) {
-                        directImplementorsByInterfaceId
-                                .computeIfAbsent(matchedId, k -> new LinkedHashSet<>())
-                                .add(clsId);
-                    }
-                }
-            }
-
-            // Superclasses / superinterfaces
-            if (cls.getSuperClasses() != null && !cls.getSuperClasses().isEmpty()) {
-                boolean isInterface = cls.getJavaFileType() == JavaFileType.INTERFACE;
-                for (String rawSuper : cls.getSuperClasses()) {
-                    if (isInterface) {
-                        // Interface extending another interface (e.g. SpringDataRepo extends JpaRepository, OrderPort)
-                        String matchedIfaceId = resolveRelatedTypeId(rawSuper, deps, byId, JavaFileType.INTERFACE);
-                        if (matchedIfaceId != null) {
-                            directImplementorsByInterfaceId
-                                    .computeIfAbsent(matchedIfaceId, k -> new LinkedHashSet<>())
-                                    .add(clsId);
-                        }
-                    } else {
-                        String matchedSuperId = resolveRelatedTypeId(rawSuper, deps, byId, null);
-                        if (matchedSuperId != null) {
-                            subclassesBySuperId
-                                    .computeIfAbsent(matchedSuperId, k -> new LinkedHashSet<>())
-                                    .add(clsId);
-                        }
-                    }
-                }
+    private void recordImplementedInterfaces(
+            String clsId,
+            ClassInstance cls,
+            List<String> deps,
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, Set<String>> directImplementorsByInterfaceId) {
+        if (cls.getImplementedInterfaces() == null) {
+            return;
+        }
+        for (String rawIface : cls.getImplementedInterfaces()) {
+            String matchedId = resolveRelatedTypeId(rawIface, deps, byId, JavaFileType.INTERFACE);
+            if (matchedId != null) {
+                directImplementorsByInterfaceId
+                        .computeIfAbsent(matchedId, k -> new LinkedHashSet<>())
+                        .add(clsId);
             }
         }
+    }
 
-        // Expand implementors transitively through sub-interfaces and subclass hierarchies
+    private void recordSuperTypes(
+            String clsId,
+            ClassInstance cls,
+            List<String> deps,
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, Set<String>> directImplementorsByInterfaceId,
+            Map<String, Set<String>> subclassesBySuperId) {
+        if (cls.getSuperClasses() == null) {
+            return;
+        }
+        boolean isInterface = cls.getJavaFileType() == JavaFileType.INTERFACE;
+        for (String rawSuper : cls.getSuperClasses()) {
+            JavaFileType requiredType = isInterface ? JavaFileType.INTERFACE : null;
+            String matchedId = resolveRelatedTypeId(rawSuper, deps, byId, requiredType);
+            if (matchedId != null) {
+                Map<String, Set<String>> targetMap = isInterface ? directImplementorsByInterfaceId : subclassesBySuperId;
+                targetMap.computeIfAbsent(matchedId, k -> new LinkedHashSet<>()).add(clsId);
+            }
+        }
+    }
+
+    private Map<String, List<ProcessedClassInstance>> expandImplementorsTransitively(
+            Map<String, Set<String>> directImplementorsByInterfaceId,
+            Map<String, Set<String>> subclassesBySuperId,
+            Map<String, ProcessedClassInstance> byId) {
         Map<String, List<ProcessedClassInstance>> implementorsByInterfaceId = new HashMap<>();
         for (Map.Entry<String, Set<String>> entry : directImplementorsByInterfaceId.entrySet()) {
-            Set<String> allImplIds = new LinkedHashSet<>();
-            Deque<String> queue = new ArrayDeque<>(entry.getValue());
-            while (!queue.isEmpty()) {
-                String currentId = queue.poll();
-                if (!allImplIds.add(currentId)) {
-                    continue;
-                }
-                for (String subId : subclassesBySuperId.getOrDefault(currentId, Collections.emptySet())) {
-                    if (!allImplIds.contains(subId)) {
-                        queue.add(subId);
-                    }
-                }
-                for (String subIfaceImplId : directImplementorsByInterfaceId.getOrDefault(currentId, Collections.emptySet())) {
-                    if (!allImplIds.contains(subIfaceImplId)) {
-                        queue.add(subIfaceImplId);
-                    }
-                }
-            }
-            List<ProcessedClassInstance> implList = new ArrayList<>(allImplIds.size());
-            for (String implId : allImplIds) {
-                ProcessedClassInstance impl = byId.get(implId);
-                if (impl != null) {
-                    implList.add(impl);
-                }
-            }
+            Set<String> allImplIds = collectTransitiveImplementorIds(
+                    entry.getValue(), directImplementorsByInterfaceId, subclassesBySuperId);
+            List<ProcessedClassInstance> implList = allImplIds.stream()
+                    .map(byId::get)
+                    .filter(Objects::nonNull)
+                    .toList();
             implementorsByInterfaceId.put(entry.getKey(), implList);
         }
+        return implementorsByInterfaceId;
+    }
 
-        // Pass 1: classify interfaces structurally into INBOUND_PORT / OUTBOUND_PORT
-        for (ProcessedClassInstance pci : processedClasses) {
-            if (pci == null) {
-                continue;
-            }
-            ClassInstance cls = pci.getClassInstance();
-            ArchitecturalSignalsDTO signals = getSignals(pci);
-            if (cls == null || signals == null || cls.getJavaFileType() != JavaFileType.INTERFACE) {
-                continue;
-            }
-            HexagonalRole initialRole = signals.getHexagonalRole();
-            if (initialRole == HexagonalRole.TESTING
-                    || initialRole == HexagonalRole.DRIVEN_ADAPTER
-                    || initialRole == HexagonalRole.DRIVING_ADAPTER
-                    || cls.getLayerAnnotation() == LayerAnnotation.TESTING
-                    || isAdapterLayerOutsideCore(cls.getLayerAnnotation(), signals.getExplicitLayer())) {
-                continue;
-            }
-            Set<String> normalizedAnnotations = normalizeAnnotations(cls.getAnnotations());
-            if (hasAnySegment(normalizedAnnotations, DRIVING_ANNOTATIONS)
-                    || hasAnySegment(normalizedAnnotations, DRIVEN_ANNOTATIONS)) {
-                continue;
-            }
-
-            String ifaceId = resolveId(pci);
-            List<ProcessedClassInstance> implementors = ifaceId != null
-                    ? implementorsByInterfaceId.getOrDefault(ifaceId, Collections.emptyList())
-                    : Collections.emptyList();
-            Set<String> implementorIds = implementors.stream()
-                    .map(this::resolveId)
-                    .filter(id -> id != null)
-                    .collect(Collectors.toSet());
-
-            // Consumers = dependentClasses that are NOT themselves implementors of this interface
-            List<ProcessedClassInstance> consumers = new ArrayList<>();
-            if (cls.getDependentClasses() != null) {
-                for (String depId : cls.getDependentClasses()) {
-                    if (implementorIds.contains(depId)) {
-                        continue;
-                    }
-                    ProcessedClassInstance consumer = byId.get(depId);
-                    if (consumer != null) {
-                        consumers.add(consumer);
-                    }
-                }
-            }
-
-            boolean implementedByDriven = implementors.stream().anyMatch(this::isDrivenLike);
-            boolean implementedByAppOrDomain = implementors.stream()
-                    .filter(impl -> impl.getClassInstance() != null
-                            && impl.getClassInstance().getJavaFileType() != JavaFileType.INTERFACE)
-                    .anyMatch(this::isAppOrDomainOrUnknown);
-            boolean usedByDriving = consumers.stream().anyMatch(this::isDrivingLike);
-            boolean usedByAppOrDomain = consumers.stream().anyMatch(this::isAppOrDomainOrUnknown);
-
-            List<String> pkgSegments = segmentsAfterRoot(cls, misleadingRoot);
-            String pkgInbound = findMatch(pkgSegments, INBOUND_DIRECTION_SEGMENTS);
-            String pkgOutbound = findMatch(pkgSegments, OUTBOUND_DIRECTION_SEGMENTS);
-
-            if (usedByDriving && implementedByAppOrDomain && !implementedByDriven) {
-                signals.setPort(true);
-                setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
-            } else if (implementedByDriven && !implementedByAppOrDomain) {
-                // Even if consumed directly by a DRIVING_ADAPTER (a hexagonal violation),
-                // an interface implemented exclusively by a DRIVEN_ADAPTER is an OUTBOUND_PORT.
-                signals.setPort(true);
-                setRole(signals, RoleDecision.fromGraph(
-                        HexagonalRole.OUTBOUND_PORT, "implemented by driven adapter"));
-            } else if (implementedByDriven && usedByAppOrDomain) {
-                signals.setPort(true);
-                setRole(signals, RoleDecision.fromGraph(
-                        HexagonalRole.OUTBOUND_PORT, "implemented by driven adapter"));
-            } else if (signals.isPort() || initialRole == HexagonalRole.PORT) {
-                signals.setPort(true);
-                if (pkgInbound != null) {
-                    setRole(signals, new RoleDecision(
-                            HexagonalRole.INBOUND_PORT, RoleSource.PORT_RULE, pkgInbound));
-                } else if (pkgOutbound != null) {
-                    setRole(signals, new RoleDecision(
-                            HexagonalRole.OUTBOUND_PORT, RoleSource.PORT_RULE, pkgOutbound));
-                } else if (usedByDriving) {
-                    setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
-                } else if (usedByAppOrDomain) {
-                    setRole(signals, RoleDecision.fromGraph(
-                            HexagonalRole.OUTBOUND_PORT, "used by application or domain"));
-                } else {
-                    signals.setHexagonalRole(HexagonalRole.PORT);
-                }
+    private Set<String> collectTransitiveImplementorIds(
+            Set<String> seedIds,
+            Map<String, Set<String>> directImplementorsByInterfaceId,
+            Map<String, Set<String>> subclassesBySuperId) {
+        Set<String> allImplIds = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>(seedIds);
+        while (!queue.isEmpty()) {
+            String currentId = queue.poll();
+            if (allImplIds.add(currentId)) {
+                enqueueUnvisited(queue, allImplIds, subclassesBySuperId.getOrDefault(currentId, Collections.emptySet()));
+                enqueueUnvisited(queue, allImplIds, directImplementorsByInterfaceId.getOrDefault(currentId, Collections.emptySet()));
             }
         }
+        return allImplIds;
+    }
 
-        // Pass 2: promote concrete/abstract classes implementing an INBOUND_PORT to APPLICATION,
-        // except those explicitly declared as domain
+    private void enqueueUnvisited(Deque<String> queue, Set<String> visited, Set<String> candidates) {
+        for (String candidate : candidates) {
+            if (!visited.contains(candidate)) {
+                queue.add(candidate);
+            }
+        }
+    }
+
+    private void classifyPortsFromGraph(
+            List<ProcessedClassInstance> processedClasses,
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, List<ProcessedClassInstance>> implementorsByInterfaceId,
+            List<String> misleadingRoot) {
+        for (ProcessedClassInstance pci : processedClasses) {
+            if (isEligiblePortInterface(pci)) {
+                classifySinglePortInterface(pci, byId, implementorsByInterfaceId, misleadingRoot);
+            }
+        }
+    }
+
+    private boolean isEligiblePortInterface(ProcessedClassInstance pci) {
+        if (pci == null) {
+            return false;
+        }
+        ClassInstance cls = pci.getClassInstance();
+        ArchitecturalSignalsDTO signals = getSignals(pci);
+        if (cls == null || signals == null || cls.getJavaFileType() != JavaFileType.INTERFACE) {
+            return false;
+        }
+        HexagonalRole initialRole = signals.getHexagonalRole();
+        if (initialRole == HexagonalRole.TESTING
+                || initialRole == HexagonalRole.DRIVEN_ADAPTER
+                || initialRole == HexagonalRole.DRIVING_ADAPTER
+                || cls.getLayerAnnotation() == LayerAnnotation.TESTING
+                || isAdapterLayerOutsideCore(cls.getLayerAnnotation(), signals.getExplicitLayer())) {
+            return false;
+        }
+        Set<String> normalizedAnnotations = normalizeAnnotations(cls.getAnnotations());
+        return !hasAnySegment(normalizedAnnotations, DRIVING_ANNOTATIONS)
+                && !hasAnySegment(normalizedAnnotations, DRIVEN_ANNOTATIONS);
+    }
+
+    private void classifySinglePortInterface(
+            ProcessedClassInstance pci,
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, List<ProcessedClassInstance>> implementorsByInterfaceId,
+            List<String> misleadingRoot) {
+        ClassInstance cls = pci.getClassInstance();
+        ArchitecturalSignalsDTO signals = getSignals(pci);
+        HexagonalRole initialRole = signals.getHexagonalRole();
+        String ifaceId = resolveId(pci);
+        List<ProcessedClassInstance> implementors = ifaceId != null
+                ? implementorsByInterfaceId.getOrDefault(ifaceId, Collections.emptyList())
+                : Collections.emptyList();
+        List<ProcessedClassInstance> consumers = collectNonImplementorConsumers(cls, implementors, byId);
+
+        boolean implementedByDriven = implementors.stream().anyMatch(this::isDrivenLike);
+        boolean implementedByAppOrDomain = implementors.stream()
+                .filter(impl -> impl.getClassInstance() != null
+                        && impl.getClassInstance().getJavaFileType() != JavaFileType.INTERFACE)
+                .anyMatch(this::isAppOrDomainOrUnknown);
+        boolean usedByDriving = consumers.stream().anyMatch(this::isDrivingLike);
+        boolean usedByAppOrDomain = consumers.stream().anyMatch(this::isAppOrDomainOrUnknown);
+
+        if (usedByDriving && implementedByAppOrDomain && !implementedByDriven) {
+            signals.setPort(true);
+            setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
+        } else if (implementedByDriven && (!implementedByAppOrDomain || usedByAppOrDomain)) {
+            signals.setPort(true);
+            setRole(signals, RoleDecision.fromGraph(HexagonalRole.OUTBOUND_PORT, "implemented by driven adapter"));
+        } else if (signals.isPort() || initialRole == HexagonalRole.PORT) {
+            applyPortDirectionFallback(cls, signals, misleadingRoot, usedByDriving, usedByAppOrDomain);
+        }
+    }
+
+    private List<ProcessedClassInstance> collectNonImplementorConsumers(
+            ClassInstance cls,
+            List<ProcessedClassInstance> implementors,
+            Map<String, ProcessedClassInstance> byId) {
+        if (cls.getDependentClasses() == null) {
+            return List.of();
+        }
+        Set<String> implementorIds = implementors.stream()
+                .map(this::resolveId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<ProcessedClassInstance> consumers = new ArrayList<>();
+        for (String depId : cls.getDependentClasses()) {
+            ProcessedClassInstance consumer = implementorIds.contains(depId) ? null : byId.get(depId);
+            if (consumer != null) {
+                consumers.add(consumer);
+            }
+        }
+        return consumers;
+    }
+
+    private void applyPortDirectionFallback(
+            ClassInstance cls,
+            ArchitecturalSignalsDTO signals,
+            List<String> misleadingRoot,
+            boolean usedByDriving,
+            boolean usedByAppOrDomain) {
+        signals.setPort(true);
+        List<String> pkgSegments = segmentsAfterRoot(cls, misleadingRoot);
+        String pkgInbound = findMatch(pkgSegments, INBOUND_DIRECTION_SEGMENTS);
+        String pkgOutbound = findMatch(pkgSegments, OUTBOUND_DIRECTION_SEGMENTS);
+        if (pkgInbound != null) {
+            setRole(signals, new RoleDecision(HexagonalRole.INBOUND_PORT, RoleSource.PORT_RULE, pkgInbound));
+        } else if (pkgOutbound != null) {
+            setRole(signals, new RoleDecision(HexagonalRole.OUTBOUND_PORT, RoleSource.PORT_RULE, pkgOutbound));
+        } else if (usedByDriving) {
+            setRole(signals, RoleDecision.fromGraph(HexagonalRole.INBOUND_PORT, "used by driving adapter"));
+        } else if (usedByAppOrDomain) {
+            setRole(signals, RoleDecision.fromGraph(HexagonalRole.OUTBOUND_PORT, "used by application or domain"));
+        } else {
+            signals.setHexagonalRole(HexagonalRole.PORT);
+        }
+    }
+
+    private void promoteInboundPortImplementors(
+            Map<String, ProcessedClassInstance> byId,
+            Map<String, List<ProcessedClassInstance>> implementorsByInterfaceId,
+            List<String> misleadingRoot) {
         for (Map.Entry<String, List<ProcessedClassInstance>> entry : implementorsByInterfaceId.entrySet()) {
-            ProcessedClassInstance iface = byId.get(entry.getKey());
-            ArchitecturalSignalsDTO ifaceSignals = getSignals(iface);
+            ArchitecturalSignalsDTO ifaceSignals = getSignals(byId.get(entry.getKey()));
             if (ifaceSignals == null || ifaceSignals.getHexagonalRole() != HexagonalRole.INBOUND_PORT) {
                 continue;
             }
             for (ProcessedClassInstance impl : entry.getValue()) {
-                if (impl.getClassInstance() == null
-                        || impl.getClassInstance().getJavaFileType() == JavaFileType.INTERFACE) {
-                    continue;
-                }
-                ArchitecturalSignalsDTO implSignals = getSignals(impl);
-                if (implSignals == null) {
-                    continue;
-                }
-                HexagonalRole implRole = implSignals.getHexagonalRole();
-                if ((implRole == HexagonalRole.DOMAIN || implRole == HexagonalRole.UNKNOWN)
-                        && !isDeclaredDomain(impl.getClassInstance(), implSignals, misleadingRoot)) {
-                    setRole(implSignals, RoleDecision.fromGraph(
-                            HexagonalRole.APPLICATION, "implements inbound port"));
-                }
+                promoteSingleImplementor(impl, misleadingRoot);
             }
+        }
+    }
+
+    private void promoteSingleImplementor(ProcessedClassInstance impl, List<String> misleadingRoot) {
+        ClassInstance cls = impl != null ? impl.getClassInstance() : null;
+        ArchitecturalSignalsDTO implSignals = getSignals(impl);
+        if (cls == null || implSignals == null || cls.getJavaFileType() == JavaFileType.INTERFACE) {
+            return;
+        }
+        HexagonalRole implRole = implSignals.getHexagonalRole();
+        if ((implRole == HexagonalRole.DOMAIN || implRole == HexagonalRole.UNKNOWN)
+                && !isDeclaredDomain(cls, implSignals, misleadingRoot)) {
+            setRole(implSignals, RoleDecision.fromGraph(HexagonalRole.APPLICATION, "implements inbound port"));
         }
     }
 
@@ -407,7 +478,7 @@ public class ArchitecturalSignalsService {
             return false;
         }
         List<String> segments = segmentsAfterRoot(classInstance, misleadingRoot);
-        return !segments.subList(0, lastExplicitLayerIndex(segments)).contains("application");
+        return !segments.subList(0, lastExplicitLayerIndex(segments)).contains(SEGMENT_APPLICATION);
     }
 
     private String resolveRelatedTypeId(
@@ -524,41 +595,47 @@ public class ArchitecturalSignalsService {
     private boolean isDomainPure(
             Set<String> normalizedAnnotations,
             Map<ImportCategory, List<String>> classifiedDependencies) {
-        for (String annotation : normalizedAnnotations) {
-            if (FRAMEWORK_ANNOTATIONS.contains(annotation)) {
-                return false;
-            }
+        if (hasAnySegment(normalizedAnnotations, FRAMEWORK_ANNOTATIONS)) {
+            return false;
         }
         if (classifiedDependencies == null || classifiedDependencies.isEmpty()) {
             return true;
         }
-        List<String> springImports = classifiedDependencies.get(ImportCategory.SPRING);
-        if (springImports != null && !springImports.isEmpty()) {
+        if (hasNonEmptyCategory(classifiedDependencies, ImportCategory.SPRING)
+                || hasNonEmptyCategory(classifiedDependencies, ImportCategory.NODE_FRAMEWORK)) {
             return false;
         }
-        List<String> nodeFrameworkImports = classifiedDependencies.get(ImportCategory.NODE_FRAMEWORK);
-        if (nodeFrameworkImports != null && !nodeFrameworkImports.isEmpty()) {
+        return classifiedDependencies.values().stream().noneMatch(this::hasInfrastructureImport);
+    }
+
+    private boolean hasNonEmptyCategory(
+            Map<ImportCategory, List<String>> classifiedDependencies, ImportCategory category) {
+        List<String> imports = classifiedDependencies.get(category);
+        return imports != null && !imports.isEmpty();
+    }
+
+    private boolean hasInfrastructureImport(List<String> imports) {
+        if (imports == null) {
             return false;
         }
-        for (List<String> imports : classifiedDependencies.values()) {
-            if (imports == null) {
-                continue;
-            }
-            for (String imp : imports) {
-                if (imp == null) {
-                    continue;
-                }
-                for (String prefix : INFRASTRUCTURE_IMPORT_PREFIXES) {
-                    boolean matches = (prefix.endsWith(".") || prefix.endsWith("/"))
-                            ? imp.startsWith(prefix)
-                            : (imp.equals(prefix) || imp.startsWith(prefix + "/"));
-                    if (matches) {
-                        return false;
-                    }
-                }
+        for (String imp : imports) {
+            if (imp != null && matchesInfrastructurePrefix(imp)) {
+                return true;
             }
         }
-        return true;
+        return false;
+    }
+
+    private boolean matchesInfrastructurePrefix(String imp) {
+        for (String prefix : INFRASTRUCTURE_IMPORT_PREFIXES) {
+            boolean matches = (prefix.endsWith(".") || prefix.endsWith("/"))
+                    ? imp.startsWith(prefix)
+                    : (imp.equals(prefix) || imp.startsWith(prefix + "/"));
+            if (matches) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void applyRole(
@@ -671,12 +748,12 @@ public class ArchitecturalSignalsService {
                 return suffix;
             }
         }
-        boolean repositoryPort = name.endsWith("Repository")
+        boolean repositoryPort = name.endsWith(ANNOTATION_REPOSITORY)
                 && (explicitLayer != null
                         || (domainPure
                                 && (hasAnySegment(packageSegments, DOMAIN_PACKAGE_SEGMENTS)
                                         || hasAnySegment(packageSegments, APPLICATION_PACKAGE_SEGMENTS))));
-        return repositoryPort ? "Repository" : null;
+        return repositoryPort ? ANNOTATION_REPOSITORY : null;
     }
 
     private boolean isAdapterLayerOutsideCore(LayerAnnotation layer, HexagonalLayer explicitLayer) {
@@ -777,7 +854,7 @@ public class ArchitecturalSignalsService {
         if ("domain".equals(segment)) {
             return HexagonalLayer.DOMAIN;
         }
-        if ("application".equals(segment)) {
+        if (SEGMENT_APPLICATION.equals(segment)) {
             return HexagonalLayer.APPLICATION;
         }
         return ADAPTER_CONTAINER_SEGMENTS.contains(segment) ? HexagonalLayer.INFRASTRUCTURE : null;
@@ -797,23 +874,35 @@ public class ArchitecturalSignalsService {
      * as in com.company.domain.app.orders.application; otherwise an empty list.
      */
     private List<String> findMisleadingRoot(List<ProcessedClassInstance> processedClasses) {
-        List<List<String>> packages = new ArrayList<>();
-        List<String> prefix = null;
-        for (ProcessedClassInstance pci : processedClasses) {
-            ClassInstance cls = pci != null ? pci.getClassInstance() : null;
-            if (cls == null || cls.getLayerAnnotation() == LayerAnnotation.TESTING) {
-                continue;
-            }
-            List<String> segments = extractPackageSegments(cls);
-            if (segments.isEmpty()) {
-                continue;
-            }
-            packages.add(segments);
-            prefix = prefix == null ? segments : commonPrefix(prefix, segments);
-        }
-        if (prefix == null || lastExplicitLayerIndex(prefix) < 0) {
+        List<List<String>> packages = collectNonTestPackages(processedClasses);
+        if (packages.isEmpty()) {
             return List.of();
         }
+        List<String> prefix = packages.get(0);
+        for (int i = 1; i < packages.size(); i++) {
+            prefix = commonPrefix(prefix, packages.get(i));
+        }
+        if (lastExplicitLayerIndex(prefix) < 0) {
+            return List.of();
+        }
+        return countDistinctLayersAfterPrefix(packages, prefix) >= 2 ? prefix : List.of();
+    }
+
+    private List<List<String>> collectNonTestPackages(List<ProcessedClassInstance> processedClasses) {
+        List<List<String>> packages = new ArrayList<>();
+        for (ProcessedClassInstance pci : processedClasses) {
+            ClassInstance cls = pci != null ? pci.getClassInstance() : null;
+            if (cls != null && cls.getLayerAnnotation() != LayerAnnotation.TESTING) {
+                List<String> segments = extractPackageSegments(cls);
+                if (!segments.isEmpty()) {
+                    packages.add(segments);
+                }
+            }
+        }
+        return packages;
+    }
+
+    private int countDistinctLayersAfterPrefix(List<List<String>> packages, List<String> prefix) {
         Set<HexagonalLayer> layersAfterPrefix = new HashSet<>();
         for (List<String> segments : packages) {
             List<String> remainder = segments.subList(prefix.size(), segments.size());
@@ -822,7 +911,7 @@ public class ArchitecturalSignalsService {
                 layersAfterPrefix.add(toExplicitLayer(remainder.get(layerIndex)));
             }
         }
-        return layersAfterPrefix.size() >= 2 ? prefix : List.of();
+        return layersAfterPrefix.size();
     }
 
     private List<String> commonPrefix(List<String> left, List<String> right) {

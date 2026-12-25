@@ -6,4 +6,9 @@ public interface AnalysisProgressListener {
     };
 
     void onProgress(String stage, int progress, String detail);
+
+    static AnalysisProgressListener orNoop(AnalysisProgressListener listener) {
+        return listener != null ? listener : (stage, progress, detail) -> {
+        };
+    }
 }

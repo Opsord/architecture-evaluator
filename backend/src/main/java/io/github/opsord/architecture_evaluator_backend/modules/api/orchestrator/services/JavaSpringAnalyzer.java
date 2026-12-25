@@ -36,6 +36,7 @@ import java.util.Set;
 public class JavaSpringAnalyzer implements LanguageAnalyzer {
 
     private static final Logger logger = LoggerFactory.getLogger(JavaSpringAnalyzer.class);
+    private static final String STAGE_ANALYZING = "ANALYZING";
 
     private final PomScannerService pomScannerService;
     private final GradleScannerService gradleScannerService;
@@ -58,13 +59,14 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
     public ProjectAnalysisInstance analyze(
             DetectedProject detectedProject,
             AnalysisProgressListener progressListener) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
+        boolean isNoopListener = progressListener == null || progressListener == AnalysisProgressListener.NOOP;
         File projectRoot = detectedProject.projectRoot();
-        listener.onProgress("ANALYZING", 5, "Scanning Java source files...");
+        listener.onProgress(STAGE_ANALYZING, 5, "Scanning Java source files...");
         List<File> srcFiles = srcScannerService.scanSrcFolder(new File(projectRoot, "src"));
         int totalFiles = srcFiles.size();
-        int[] lastReportedPct = new int[]{-1};
-        List<FileInstance> fileInstances = listener == AnalysisProgressListener.NOOP
+        int[] lastReportedPct = {-1};
+        List<FileInstance> fileInstances = isNoopListener
                 ? srcScannerService.parseJavaFiles(srcFiles, projectRoot)
                 : srcScannerService.parseJavaFiles(
                         srcFiles,
@@ -74,7 +76,7 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
                             if (parsePct != lastReportedPct[0] || completed == totalFiles) {
                                 lastReportedPct[0] = parsePct;
                                 listener.onProgress(
-                                        "ANALYZING",
+                                        STAGE_ANALYZING,
                                         parsePct,
                                         String.format("Parsing Java files (%d/%d)...", completed, totalFiles));
                             }
@@ -92,10 +94,10 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
         Optional<PomFileInstance> pomFileInstance = pomScannerService.scanPomFile(projectRoot);
         Optional<GradleFileInstance> gradleFileInstance = gradleScannerService.scanGradleFile(projectRoot);
 
-        listener.onProgress("ANALYZING", 65, "Resolving class dependencies...");
+        listener.onProgress(STAGE_ANALYZING, 65, "Resolving class dependencies...");
         populateClassDependencies(fileInstancesWithoutTests);
 
-        listener.onProgress("ANALYZING", 80, "Analyzing architectural signals...");
+        listener.onProgress(STAGE_ANALYZING, 80, "Analyzing architectural signals...");
         String internalBasePackage = determineInternalBasePackage(pomFileInstance, gradleFileInstance, fileInstances);
         List<ProcessedClassInstance> processedClasses = fileInstances.stream()
                 .flatMap(compilationUnit -> analysisService.analyseFileInstance(
@@ -105,7 +107,7 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
                         gradleFileInstance).stream())
                 .toList();
 
-        listener.onProgress("ANALYZING", 92, "Refining hexagonal graph...");
+        listener.onProgress(STAGE_ANALYZING, 92, "Refining hexagonal graph...");
         architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
 
         ProjectAnalysisInstance instance = ProjectAnalysisOrganizer.organize(processedClasses);
@@ -124,12 +126,20 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
 
         Set<String> projectFqns = new LinkedHashSet<>();
         Map<String, String> ownerTopLevelFqnByNestedFqn = new HashMap<>();
+        indexProjectClassFqns(allFiles, projectFqns, ownerTopLevelFqnByNestedFqn);
 
+        Map<String, Set<String>> dependentsByFqn = computeForwardDependencies(
+                allFiles, projectFqns, ownerTopLevelFqnByNestedFqn
+        );
+        assignReverseDependents(allFiles, dependentsByFqn);
+    }
+
+    private void indexProjectClassFqns(
+            List<FileInstance> allFiles,
+            Set<String> projectFqns,
+            Map<String, String> ownerTopLevelFqnByNestedFqn) {
         for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
+            for (ClassInstance cls : safeClasses(file)) {
                 String clsFqn = resolveClassFqn(cls, file);
                 if (clsFqn != null) {
                     projectFqns.add(clsFqn);
@@ -137,31 +147,40 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
                 }
             }
         }
+    }
 
+    private Map<String, Set<String>> computeForwardDependencies(
+            List<FileInstance> allFiles,
+            Set<String> projectFqns,
+            Map<String, String> ownerTopLevelFqnByNestedFqn) {
         Map<String, Set<String>> dependentsByFqn = new HashMap<>();
         for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
+            for (ClassInstance cls : safeClasses(file)) {
                 String clsFqn = resolveClassFqn(cls, file);
                 List<String> dependencies = fileInstanceService.getDependentClassFqns(
                         cls, file, projectFqns, ownerTopLevelFqnByNestedFqn);
                 cls.setClassDependencies(dependencies);
-
-                if (dependencies != null && clsFqn != null) {
-                    for (String dependencyFqn : dependencies) {
-                        dependentsByFqn.computeIfAbsent(dependencyFqn, ignored -> new LinkedHashSet<>()).add(clsFqn);
-                    }
-                }
+                recordDependents(clsFqn, dependencies, dependentsByFqn);
             }
         }
+        return dependentsByFqn;
+    }
 
+    private void recordDependents(
+            String clsFqn,
+            List<String> dependencies,
+            Map<String, Set<String>> dependentsByFqn) {
+        if (dependencies == null || clsFqn == null) {
+            return;
+        }
+        for (String dependencyFqn : dependencies) {
+            dependentsByFqn.computeIfAbsent(dependencyFqn, ignored -> new LinkedHashSet<>()).add(clsFqn);
+        }
+    }
+
+    private void assignReverseDependents(List<FileInstance> allFiles, Map<String, Set<String>> dependentsByFqn) {
         for (FileInstance file : allFiles) {
-            if (file.getClasses() == null) {
-                continue;
-            }
-            for (ClassInstance cls : file.getClasses()) {
+            for (ClassInstance cls : safeClasses(file)) {
                 String clsFqn = resolveClassFqn(cls, file);
                 Set<String> dependents = clsFqn != null ? dependentsByFqn.get(clsFqn) : null;
                 cls.setDependentClasses(dependents != null ? new ArrayList<>(dependents) : List.of());
@@ -169,17 +188,21 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
         }
     }
 
+    private List<ClassInstance> safeClasses(FileInstance file) {
+        return file.getClasses() != null ? file.getClasses() : List.of();
+    }
+
     private String determineInternalBasePackage(
             Optional<PomFileInstance> pomFileInstance,
             Optional<GradleFileInstance> gradleFileInstance,
             List<FileInstance> projectCompUnits) {
-        if (pomFileInstance != null && pomFileInstance.isPresent()) {
+        if (pomFileInstance.isPresent()) {
             String groupId = pomFileInstance.get().getGroupId();
             if (groupId != null && !groupId.isBlank()) {
                 return groupId;
             }
         }
-        if (gradleFileInstance != null && gradleFileInstance.isPresent()) {
+        if (gradleFileInstance.isPresent()) {
             String group = gradleFileInstance.get().getGroup();
             if (group != null && !group.isBlank()) {
                 return group;

@@ -36,9 +36,7 @@ public class ComplexityMetricsService {
         boolean countBodylessMethods = MetricApplicabilityPolicy.countBodylessMethodsInComplexity(fileType);
 
         int compUnitApproxMcCabeCC = 0;
-        int numberOfMethods = countBodylessMethods && programMetrics != null
-                ? programMetrics.getNumberOfMethods()
-                : (countBodylessMethods ? methods.size() : 0);
+        int numberOfMethods = resolveInitialMethodCount(countBodylessMethods, programMetrics, methods);
         int sumOfExecutableStatements = programMetrics != null
                 ? programMetrics.getSumOfExecutableStatements()
                 : countExecutableStatements(classInstance.getStatements());
@@ -83,6 +81,16 @@ public class ComplexityMetricsService {
         complexityMetrics.setImprovedCC(improvedCC);
 
         return complexityMetrics;
+    }
+
+    private int resolveInitialMethodCount(
+            boolean countBodylessMethods,
+            ProgramMetricsDTO programMetrics,
+            List<MethodInstance> methods) {
+        if (!countBodylessMethods) {
+            return 0;
+        }
+        return programMetrics != null ? programMetrics.getNumberOfMethods() : methods.size();
     }
 
     private boolean hasBody(MethodInstance method) {

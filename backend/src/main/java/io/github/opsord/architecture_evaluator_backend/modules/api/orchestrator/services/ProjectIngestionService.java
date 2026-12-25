@@ -24,7 +24,7 @@ public class ProjectIngestionService {
             MultipartFile projectArchive,
             AnalysisProgressListener progressListener
     ) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
         File uploadedFile = fileManagerService.saveUploadedFile(projectArchive);
         return analyzeSavedArchive(uploadedFile, listener);
     }
@@ -33,8 +33,11 @@ public class ProjectIngestionService {
             File uploadedFile,
             AnalysisProgressListener progressListener
     ) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
-        File tempDir = uploadedFile != null ? uploadedFile.getParentFile() : null;
+        if (uploadedFile == null) {
+            throw new IOException("Uploaded archive file is missing");
+        }
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
+        File tempDir = uploadedFile.getParentFile();
         try {
             listener.onProgress("EXTRACTING", 25, "Extracting uploaded archive...");
             File extractedDir = fileManagerService.extractArchive(uploadedFile);
@@ -54,12 +57,15 @@ public class ProjectIngestionService {
             String repoUrl,
             AnalysisProgressListener progressListener
     ) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
         File tempDir = null;
         try {
             listener.onProgress("DOWNLOADING", 15, "Downloading repository from GitHub...");
             FileManagerService.GitHubDownloadResult download =
                     fileManagerService.downloadGitHubRepositoryWithMetadata(repoUrl);
+            if (download == null || download.zipFile() == null) {
+                throw new IOException("Downloaded GitHub archive is missing");
+            }
             File zipFile = download.zipFile();
             tempDir = zipFile.getParentFile();
             listener.onProgress("EXTRACTING", 35, "Extracting repository archive...");

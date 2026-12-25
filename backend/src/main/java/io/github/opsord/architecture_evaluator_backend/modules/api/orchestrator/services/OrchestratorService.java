@@ -84,29 +84,56 @@ public class OrchestratorService {
             String projectPath,
             GitMetadataDTO externalGitMetadata,
             AnalysisProgressListener progressListener) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
+        if (projectPath == null || projectPath.isBlank()) {
+            throw new IOException("Project path is required");
+        }
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
+        boolean isNoopListener = progressListener == null || progressListener == AnalysisProgressListener.NOOP;
         logger.info("Starting orchestration for project");
         listener.onProgress("SCANNING", 45, "Scanning project structure...");
 
         File rootDir = new File(projectPath);
-        List<DetectedProject> detectedProjects = scannerService.detectProjects(rootDir);
-        if (detectedProjects == null || detectedProjects.isEmpty()) {
-            // Backwards-compatible fallback for tests or custom layouts
-            File fallbackRoot = scannerService.findProjectRoot(rootDir);
-            if (fallbackRoot == null) {
-                logger.warn("Project root not found");
-                throw new IOException("Project root not found");
-            }
-            detectedProjects = List.of(new DetectedProject(fallbackRoot, ".", ProjectLanguage.JAVA));
-        }
+        List<DetectedProject> detectedProjects = resolveDetectedProjects(rootDir);
 
         GitMetadataDTO resolvedGitMetadata = externalGitMetadata != null
                 ? externalGitMetadata
                 : gitMetadataService.extractFromDirectory(rootDir, "LOCAL").orElse(null);
 
+        List<ProjectAnalysisInstance> analyzedProjects = analyzeDetectedProjects(
+                detectedProjects,
+                resolvedGitMetadata,
+                listener,
+                isNoopListener
+        );
+
+        ProjectAnalysisInstance primary = combineAnalyzedProjects(analyzedProjects, rootDir, resolvedGitMetadata);
+        logger.info("Orchestration completed for {} project(s)", analyzedProjects.size());
+        return primary;
+    }
+
+    private List<DetectedProject> resolveDetectedProjects(File rootDir) throws IOException {
+        List<DetectedProject> detectedProjects = scannerService.detectProjects(rootDir);
+        if (detectedProjects != null && !detectedProjects.isEmpty()) {
+            return detectedProjects;
+        }
+        // Backwards-compatible fallback for tests or custom layouts
+        File fallbackRoot = scannerService.findProjectRoot(rootDir);
+        if (fallbackRoot == null) {
+            logger.warn("Project root not found");
+            throw new IOException("Project root not found");
+        }
+        return List.of(new DetectedProject(fallbackRoot, ".", ProjectLanguage.JAVA));
+    }
+
+    private List<ProjectAnalysisInstance> analyzeDetectedProjects(
+            List<DetectedProject> detectedProjects,
+            GitMetadataDTO resolvedGitMetadata,
+            AnalysisProgressListener listener,
+            boolean isNoopListener) throws IOException {
         List<ProjectAnalysisInstance> analyzedProjects = new ArrayList<>();
         IOException lastError = null;
         int totalProjects = detectedProjects.size();
+
         for (int index = 0; index < totalProjects; index++) {
             DetectedProject detected = detectedProjects.get(index);
             Optional<LanguageAnalyzer> analyzer = findAnalyzer(detected.language());
@@ -114,28 +141,9 @@ public class OrchestratorService {
                 logger.warn("No analyzer registered for language {}", detected.language());
                 continue;
             }
-            String projectLabel = detected.relativePath() != null && !detected.relativePath().equals(".")
-                    ? detected.relativePath()
-                    : detected.language().name().toLowerCase() + " codebase";
-            int stageStart = 55 + (int) Math.round((index * 38.0) / Math.max(1, totalProjects));
-            int stageEnd = 55 + (int) Math.round(((index + 1) * 38.0) / Math.max(1, totalProjects));
-            String prefix = totalProjects > 1
-                    ? String.format("[%d/%d %s] ", index + 1, totalProjects, projectLabel)
-                    : "";
-            String detail = totalProjects > 1
-                    ? String.format("Analyzing %s (%d/%d)...", projectLabel, index + 1, totalProjects)
-                    : String.format("Analyzing %s...", projectLabel);
-            listener.onProgress("ANALYZING", stageStart, detail);
-            AnalysisProgressListener projectListener = listener == AnalysisProgressListener.NOOP
-                    ? AnalysisProgressListener.NOOP
-                    : (subStage, subProgress, subDetail) -> {
-                        int clamped = Math.max(0, Math.min(100, subProgress));
-                        int scaled = stageStart + (int) Math.round(((stageEnd - stageStart) * clamped) / 100.0);
-                        String combinedDetail = (subDetail != null && !subDetail.isBlank())
-                                ? prefix + subDetail
-                                : detail;
-                        listener.onProgress(subStage != null ? subStage : "ANALYZING", scaled, combinedDetail);
-                    };
+            AnalysisProgressListener projectListener = buildProjectProgressListener(
+                    detected, index, totalProjects, listener, isNoopListener
+            );
             try {
                 ProjectAnalysisInstance result = analyzer.get().analyze(detected, projectListener);
                 if (resolvedGitMetadata != null) {
@@ -155,7 +163,45 @@ public class OrchestratorService {
             }
             throw new IOException("No supported source files found in the project");
         }
+        return analyzedProjects;
+    }
 
+    private AnalysisProgressListener buildProjectProgressListener(
+            DetectedProject detected,
+            int index,
+            int totalProjects,
+            AnalysisProgressListener listener,
+            boolean isNoopListener) {
+        String projectLabel = detected.relativePath() != null && !detected.relativePath().equals(".")
+                ? detected.relativePath()
+                : detected.language().name().toLowerCase() + " codebase";
+        int stageStart = 55 + (int) Math.round((index * 38.0) / Math.max(1, totalProjects));
+        int stageEnd = 55 + (int) Math.round(((index + 1) * 38.0) / Math.max(1, totalProjects));
+        String prefix = totalProjects > 1
+                ? String.format("[%d/%d %s] ", index + 1, totalProjects, projectLabel)
+                : "";
+        String detail = totalProjects > 1
+                ? String.format("Analyzing %s (%d/%d)...", projectLabel, index + 1, totalProjects)
+                : String.format("Analyzing %s...", projectLabel);
+        listener.onProgress("ANALYZING", stageStart, detail);
+        if (isNoopListener) {
+            return AnalysisProgressListener.NOOP;
+        }
+        return (subStage, subProgress, subDetail) -> {
+            int clamped = Math.clamp(subProgress, 0, 100);
+            int scaled = stageStart + (int) Math.round(((stageEnd - stageStart) * clamped) / 100.0);
+            String combinedDetail = (subDetail != null && !subDetail.isBlank())
+                    ? prefix + subDetail
+                    : detail;
+            String effectiveStage = subStage != null ? subStage : "ANALYZING";
+            listener.onProgress(effectiveStage, scaled, combinedDetail);
+        };
+    }
+
+    private ProjectAnalysisInstance combineAnalyzedProjects(
+            List<ProjectAnalysisInstance> analyzedProjects,
+            File rootDir,
+            GitMetadataDTO resolvedGitMetadata) {
         ProjectAnalysisInstance primary = analyzedProjects.get(0);
         if (analyzedProjects.size() > 1) {
             List<ProjectAnalysisInstance> subProjectList = new ArrayList<>(analyzedProjects.size());
@@ -167,48 +213,80 @@ public class OrchestratorService {
             primary.setProjectName(workspaceName);
             primary.setSubProjects(subProjectList);
         }
-
-        logger.info("Orchestration completed for {} project(s) under: {}", analyzedProjects.size(), rootDir.getAbsolutePath());
         return primary;
     }
 
     private String resolveWorkspaceName(File rootDir, GitMetadataDTO gitMetadata, String fallbackName) {
-        if (gitMetadata != null && gitMetadata.getRepositoryUrl() != null && !gitMetadata.getRepositoryUrl().isBlank()) {
-            String url = gitMetadata.getRepositoryUrl().trim();
-            if (url.endsWith("/")) {
-                url = url.substring(0, url.length() - 1);
-            }
-            if (url.endsWith(".git")) {
-                url = url.substring(0, url.length() - 4);
-            }
-            int slash = Math.max(url.lastIndexOf('/'), url.lastIndexOf(':'));
-            if (slash >= 0 && slash + 1 < url.length()) {
-                String repoName = url.substring(slash + 1).trim();
-                if (!repoName.isBlank()) {
-                    return repoName;
-                }
+        String repoName = extractRepoNameFromGitMetadata(gitMetadata);
+        if (repoName != null) {
+            return repoName;
+        }
+        String dirName = extractWorkspaceNameFromDir(rootDir);
+        return dirName != null ? dirName : fallbackName;
+    }
+
+    private String extractRepoNameFromGitMetadata(GitMetadataDTO gitMetadata) {
+        if (gitMetadata == null || gitMetadata.getRepositoryUrl() == null || gitMetadata.getRepositoryUrl().isBlank()) {
+            return null;
+        }
+        String url = gitMetadata.getRepositoryUrl().trim();
+        if (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        if (url.endsWith(".git")) {
+            url = url.substring(0, url.length() - 4);
+        }
+        int slash = Math.max(url.lastIndexOf('/'), url.lastIndexOf(':'));
+        if (slash >= 0 && slash + 1 < url.length()) {
+            String repoName = url.substring(slash + 1).trim();
+            if (!repoName.isBlank()) {
+                return repoName;
             }
         }
-        if (rootDir != null) {
-            String dirName = rootDir.getName();
-            if ("extracted".equals(dirName)) {
-                File[] children = rootDir.listFiles(File::isDirectory);
-                if (children != null && children.length == 1) {
-                    String childName = children[0].getName();
-                    if (childName.endsWith("-main")) {
-                        childName = childName.substring(0, childName.length() - 5);
-                    } else if (childName.endsWith("-master")) {
-                        childName = childName.substring(0, childName.length() - 7);
-                    }
-                    if (!childName.isBlank()) {
-                        return childName;
-                    }
-                }
-            } else if (!dirName.isBlank()) {
-                return dirName;
-            }
+        return null;
+    }
+
+    private String extractWorkspaceNameFromDir(File rootDir) {
+        if (rootDir == null) {
+            return null;
         }
-        return fallbackName;
+        String dirName = rootDir.getName();
+        if ("extracted".equals(dirName)) {
+            return extractSingleExtractedChildName(rootDir);
+        }
+        return !dirName.isBlank() ? dirName : null;
+    }
+
+    private String extractSingleExtractedChildName(File extractedRoot) {
+        try {
+            java.nio.file.Path canonicalRoot = extractedRoot.toPath().toRealPath();
+            try (java.util.stream.Stream<java.nio.file.Path> entries = java.nio.file.Files.list(canonicalRoot)) {
+                List<java.nio.file.Path> dirs = entries
+                        .filter(java.nio.file.Files::isDirectory)
+                        .limit(2)
+                        .toList();
+                if (dirs.size() != 1) {
+                    return null;
+                }
+                java.nio.file.Path child = dirs.get(0);
+                if (!child.normalize().startsWith(canonicalRoot)) {
+                    return null;
+                }
+                return stripDefaultBranchSuffix(child.getFileName().toString());
+            }
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private String stripDefaultBranchSuffix(String name) {
+        String result = name;
+        if (result.endsWith("-main")) {
+            result = result.substring(0, result.length() - 5);
+        } else if (result.endsWith("-master")) {
+            result = result.substring(0, result.length() - 7);
+        }
+        return !result.isBlank() ? result : null;
     }
 
     private ProjectAnalysisInstance shallowCopyWithoutSubProjects(ProjectAnalysisInstance source) {

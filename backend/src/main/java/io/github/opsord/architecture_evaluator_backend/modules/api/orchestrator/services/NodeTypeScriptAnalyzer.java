@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
 
     private static final Logger logger = LoggerFactory.getLogger(NodeTypeScriptAnalyzer.class);
+    private static final String STAGE_ANALYZING = "ANALYZING";
 
     private final FileAnalysisService fileAnalysisService;
     private final ArchitecturalSignalsService architecturalSignalsService;
@@ -72,23 +73,26 @@ public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
     public ProjectAnalysisInstance analyze(
             DetectedProject detectedProject,
             AnalysisProgressListener progressListener) throws IOException {
-        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
+        AnalysisProgressListener listener = AnalysisProgressListener.orNoop(progressListener);
         File projectRoot = detectedProject.projectRoot();
-        listener.onProgress("ANALYZING", 15, "Extracting TypeScript/JavaScript AST...");
+        listener.onProgress(STAGE_ANALYZING, 15, "Extracting TypeScript/JavaScript AST...");
         TsExtractionResult extraction = invokeExtractor(projectRoot);
+        if (extraction == null) {
+            throw new IOException("Empty extraction result from Node/TS extractor");
+        }
 
         List<FileInstance> files = extraction.getFiles() != null ? extraction.getFiles() : List.of();
         if (files.isEmpty()) {
             throw new IOException("No TypeScript/JavaScript source files found in the project");
         }
 
-        listener.onProgress("ANALYZING", 70, "Analyzing extracted modules...");
+        listener.onProgress(STAGE_ANALYZING, 70, "Analyzing extracted modules...");
         Optional<PackageJsonFileInstance> packageJson = Optional.ofNullable(extraction.getPackageJson());
         List<ProcessedClassInstance> processedClasses = files.stream()
                 .flatMap(fi -> fileAnalysisService.analyseNodeFileInstance(fi, packageJson).stream())
                 .toList();
 
-        listener.onProgress("ANALYZING", 90, "Refining hexagonal graph...");
+        listener.onProgress(STAGE_ANALYZING, 90, "Refining hexagonal graph...");
         architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
 
         ProjectAnalysisInstance instance = ProjectAnalysisOrganizer.organize(processedClasses);
@@ -106,7 +110,9 @@ public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
 
     private TsExtractionResult invokeExtractor(File projectRoot) throws IOException {
         List<String> command = buildCommand(projectRoot);
-        logger.info("Running Node/TS extractor: {}", command.get(0));
+        if (logger.isInfoEnabled()) {
+            logger.info("Running Node/TS extractor: {}", command.get(0));
+        }
 
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(false);

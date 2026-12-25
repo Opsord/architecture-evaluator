@@ -92,22 +92,32 @@ public class SrcScannerService {
             return List.of();
         }
 
+        List<Future<FileInstance>> futures = submitParseTasks(javaFiles, projectRoot);
+        return collectParsedFiles(futures, onFileParsed);
+    }
+
+    private List<Future<FileInstance>> submitParseTasks(List<File> javaFiles, File projectRoot) {
         List<Future<FileInstance>> futures = new ArrayList<>(javaFiles.size());
         for (File javaFile : javaFiles) {
-            futures.add(parserExecutor.submit(() -> {
-                if (Thread.currentThread().isInterrupted()) {
-                    return null;
-                }
-                try {
-                    return fileInstanceService.parseJavaFile(javaFile, projectRoot);
-                } catch (Exception e) {
-                    logger.error("Failed to parse file: {}", javaFile.getAbsolutePath(), e);
-                    return null;
-                }
-            }));
+            futures.add(parserExecutor.submit(() -> parseSingleFile(javaFile, projectRoot)));
         }
+        return futures;
+    }
 
-        List<FileInstance> results = new ArrayList<>(javaFiles.size());
+    private FileInstance parseSingleFile(File javaFile, File projectRoot) {
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
+        }
+        try {
+            return fileInstanceService.parseJavaFile(javaFile, projectRoot);
+        } catch (Exception e) {
+            logger.error("Failed to parse file: {}", javaFile.getAbsolutePath(), e);
+            return null;
+        }
+    }
+
+    private List<FileInstance> collectParsedFiles(List<Future<FileInstance>> futures, IntConsumer onFileParsed) {
+        List<FileInstance> results = new ArrayList<>(futures.size());
         int processed = 0;
         for (Future<FileInstance> future : futures) {
             try {
@@ -116,14 +126,10 @@ public class SrcScannerService {
                     results.add(instance);
                 }
                 processed++;
-                if (onFileParsed != null) {
-                    onFileParsed.accept(processed);
-                }
+                notifyProgress(onFileParsed, processed);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                for (Future<FileInstance> remaining : futures) {
-                    remaining.cancel(true);
-                }
+                cancelRemaining(futures);
                 logger.warn("Java file parsing interrupted", e);
                 throw new AnalysisCancelledException();
             } catch (ExecutionException e) {
@@ -132,5 +138,17 @@ public class SrcScannerService {
             }
         }
         return results;
+    }
+
+    private void notifyProgress(IntConsumer onFileParsed, int processed) {
+        if (onFileParsed != null) {
+            onFileParsed.accept(processed);
+        }
+    }
+
+    private void cancelRemaining(List<Future<FileInstance>> futures) {
+        for (Future<FileInstance> remaining : futures) {
+            remaining.cancel(true);
+        }
     }
 }

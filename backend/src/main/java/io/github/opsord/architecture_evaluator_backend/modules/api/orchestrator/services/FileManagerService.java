@@ -72,21 +72,30 @@ public class FileManagerService {
 
         File tempDir = createSecureTempDirectory("githubRepo");
         try {
-            String mainUrl = String.format("https://github.com/%s/%s/archive/refs/heads/main.zip", owner, repo);
-            try {
-                File zip = getZipFile(tempDir, mainUrl);
-                return new GitHubDownloadResult(zip, canonicalUrl, "main");
-            } catch (GitHubDownloadException e) {
-                if (e.getHttpStatus() == HttpURLConnection.HTTP_NOT_FOUND) {
-                    logger.info("Branch 'main' not found for {}/{}, falling back to 'master'", owner, repo);
-                    String masterUrl = String.format("https://github.com/%s/%s/archive/refs/heads/master.zip", owner, repo);
-                    File zip = getZipFile(tempDir, masterUrl);
-                    return new GitHubDownloadResult(zip, canonicalUrl, "master");
-                }
-                throw e;
-            }
+            return downloadMainOrMasterBranch(tempDir, owner, repo, canonicalUrl);
         } catch (IOException | RuntimeException e) {
             deleteRecursively(tempDir);
+            throw e;
+        }
+    }
+
+    private GitHubDownloadResult downloadMainOrMasterBranch(
+            File tempDir,
+            String owner,
+            String repo,
+            String canonicalUrl
+    ) throws IOException {
+        String mainUrl = String.format("https://github.com/%s/%s/archive/refs/heads/main.zip", owner, repo);
+        try {
+            File zip = getZipFile(tempDir, mainUrl);
+            return new GitHubDownloadResult(zip, canonicalUrl, "main");
+        } catch (GitHubDownloadException e) {
+            if (e.getHttpStatus() == HttpURLConnection.HTTP_NOT_FOUND) {
+                logger.info("Branch 'main' not found for {}/{}, falling back to 'master'", owner, repo);
+                String masterUrl = String.format("https://github.com/%s/%s/archive/refs/heads/master.zip", owner, repo);
+                File zip = getZipFile(tempDir, masterUrl);
+                return new GitHubDownloadResult(zip, canonicalUrl, "master");
+            }
             throw e;
         }
     }
@@ -262,53 +271,70 @@ public class FileManagerService {
         processArchiveEntry(entry, archiveStream, extractedDir, new ExtractionBudget());
     }
 
-    private void processArchiveEntry(
-            ArchiveEntry entry,
-            InputStream archiveStream,
-            File extractedDir,
-            ExtractionBudget budget
-    ) throws IOException {
+    private void incrementScannedEntries(ExtractionBudget budget) throws IOException {
         budget.scannedEntries++;
         if (budget.scannedEntries > MAX_SCANNED_ENTRIES) {
             throw new ArchiveLimitExceededException(
                     "Archive exceeds maximum scanned entry limit (" + MAX_SCANNED_ENTRIES + ")"
             );
         }
+    }
 
+    private boolean shouldSkipRawEntry(ArchiveEntry entry) {
         String rawEntryName = entry.getName().replace("\\", "/");
-        if (rawEntryName.contains("/node_modules/") || rawEntryName.startsWith("node_modules/")) {
-            return;
-        }
+        return rawEntryName.contains("/node_modules/") || rawEntryName.startsWith("node_modules/");
+    }
 
+    private void incrementEntryCount(ExtractionBudget budget) throws IOException {
         budget.entryCount++;
         if (budget.entryCount > MAX_ARCHIVE_ENTRIES) {
             throw new ArchiveLimitExceededException(
                     "Archive exceeds maximum allowed entry count (" + MAX_ARCHIVE_ENTRIES + ")"
             );
         }
+    }
 
-        if (entry instanceof TarArchiveEntry tarEntry
-                && (tarEntry.isSymbolicLink() || tarEntry.isLink() || !tarEntry.isFile())) {
-            return;
-        }
+    private boolean isUnsupportedTarEntry(ArchiveEntry entry) {
+        return entry instanceof TarArchiveEntry tarEntry
+                && (tarEntry.isSymbolicLink() || tarEntry.isLink() || !tarEntry.isFile());
+    }
 
-        String entryName = entry.getName().replace("\\", "/");
-        entryName = entryName.replaceAll("^([A-Za-z]:)?[/\\\\]+", "");
+    private String sanitizeEntryName(String rawName) {
+        return rawName.replace("\\", "/").replaceAll("^([A-Za-z]:)?[/\\\\]+", "");
+    }
 
+    private File resolveSafeOutputFile(File extractedDir, ArchiveEntry entry, String entryName) throws IOException {
         File outputFile = new File(extractedDir, entryName);
-
         String canonicalExtractedDir = extractedDir.getCanonicalPath();
         String canonicalOutputFile = outputFile.getCanonicalPath();
 
         if (entry.isDirectory() && canonicalOutputFile.equals(canonicalExtractedDir)) {
-            return;
+            return null;
         }
-
         if (!canonicalOutputFile.startsWith(canonicalExtractedDir + File.separator)) {
             throw new ArchiveExtractionException("Entry is outside of the target dir: " + entry.getName());
         }
+        return outputFile;
+    }
 
-        if (entry.isDirectory() || !isAnalysisPath(entryName)) {
+    private void processArchiveEntry(
+            ArchiveEntry entry,
+            InputStream archiveStream,
+            File extractedDir,
+            ExtractionBudget budget
+    ) throws IOException {
+        incrementScannedEntries(budget);
+        if (shouldSkipRawEntry(entry)) {
+            return;
+        }
+        incrementEntryCount(budget);
+        if (isUnsupportedTarEntry(entry)) {
+            return;
+        }
+
+        String entryName = sanitizeEntryName(entry.getName());
+        File outputFile = resolveSafeOutputFile(extractedDir, entry, entryName);
+        if (outputFile == null || entry.isDirectory() || !isAnalysisPath(entryName)) {
             return;
         }
 

@@ -115,14 +115,23 @@ export const startLocalProjectJob = (
         signal,
     })
 
+const SAFE_JOB_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
+
+function assertSafeJobId(jobId: string): string {
+    if (!SAFE_JOB_ID_PATTERN.test(jobId)) {
+        throw new Error('Invalid analysis job ID.')
+    }
+    return jobId
+}
+
 export const getAnalysisJobStatus = (
     jobId: string,
     signal?: AbortSignal,
 ): Promise<{ data: AnalysisJobStatusDTO }> =>
-    api.get(`/jobs/${encodeURIComponent(jobId)}`, { signal })
+    api.get(`/jobs/${assertSafeJobId(jobId)}`, { signal })
 
 export const cancelAnalysisJob = async (jobId: string): Promise<void> => {
-    await api.delete(`/jobs/${encodeURIComponent(jobId)}`)
+    await api.delete(`/jobs/${assertSafeJobId(jobId)}`)
 }
 
 export function isRequestCanceled(error: unknown): boolean {
