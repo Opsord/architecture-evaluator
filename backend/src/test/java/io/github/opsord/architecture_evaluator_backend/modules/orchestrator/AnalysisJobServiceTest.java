@@ -144,7 +144,7 @@ class AnalysisJobServiceTest {
         }
     }
 
-    private AnalysisJobStatusDTO awaitTerminalStatus(String jobId) throws InterruptedException {
+    private AnalysisJobStatusDTO awaitTerminalStatus(String jobId) {
         long deadline = System.currentTimeMillis() + 3000;
         while (System.currentTimeMillis() < deadline) {
             AnalysisJobStatusDTO dto = jobService.getJobStatus(jobId).orElseThrow();
@@ -153,7 +153,7 @@ class AnalysisJobServiceTest {
                     || "CANCELLED".equals(dto.getStatus())) {
                 return dto;
             }
-            Thread.sleep(20);
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(15));
         }
         fail("Job did not reach a terminal status in time");
         return null;

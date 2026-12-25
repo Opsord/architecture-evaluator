@@ -4,6 +4,7 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.ArchiveExtractionException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.ArchiveLimitExceededException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.GitHubDownloadException;
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.AnalysisJobStatusDTO;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.AnalysisJobService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.OrchestratorService;
@@ -18,13 +19,21 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import org.springframework.web.server.ResponseStatusException;
+
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -57,7 +66,8 @@ class OrchestratorControllerTest {
     @Test
     void analyzeProject_shouldReturnOkWhenLocalAnalysisEnabled() throws Exception {
         ProjectAnalysisInstance mockResult = new ProjectAnalysisInstance();
-        when(orchestratorService.orchestrateProjectAnalysis("some/path")).thenReturn(mockResult);
+        String expectedNormalized = Path.of("some/path").toAbsolutePath().normalize().toString();
+        when(orchestratorService.orchestrateProjectAnalysis(expectedNormalized)).thenReturn(mockResult);
 
         OrchestratorController enabledController =
                 new OrchestratorController(orchestratorService, projectIngestionService, true);
@@ -65,6 +75,92 @@ class OrchestratorControllerTest {
 
         assertEquals(200, response.getStatusCode().value());
         assertSame(mockResult, response.getBody());
+    }
+
+    @Test
+    void analyzeProject_shouldRejectTraversalAndOutOfBaseDirPaths() {
+        String allowedBase = Path.of("allowed-root").toAbsolutePath().normalize().toString();
+        OrchestratorController restrictedController = new OrchestratorController(
+                orchestratorService, projectIngestionService, analysisJobService, true, allowedBase);
+
+        ResponseStatusException traversalEx = assertThrows(
+                ResponseStatusException.class,
+                () -> restrictedController.analyzeProject("../secret")
+        );
+        assertEquals(400, traversalEx.getStatusCode().value());
+
+        ResponseStatusException blankEx = assertThrows(
+                ResponseStatusException.class,
+                () -> restrictedController.analyzeProject("   ")
+        );
+        assertEquals(400, blankEx.getStatusCode().value());
+
+        ResponseStatusException outsideEx = assertThrows(
+                ResponseStatusException.class,
+                () -> restrictedController.analyzeProject(Path.of("other-root").toAbsolutePath().toString())
+        );
+        assertEquals(403, outsideEx.getStatusCode().value());
+    }
+
+    @Test
+    void jobEndpoints_shouldStartPollAndCancelJobs() throws Exception {
+        when(analysisJobService.startUploadJob(any())).thenReturn("job-upload");
+        when(analysisJobService.startGitHubJob("https://github.com/user/repo")).thenReturn("job-gh");
+        when(analysisJobService.getJobStatus("job-gh")).thenReturn(Optional.of(
+                AnalysisJobStatusDTO.builder().jobId("job-gh").status("RUNNING").stage("SCANNING").progress(40).build()
+        ));
+        when(analysisJobService.getJobStatus("missing")).thenReturn(Optional.empty());
+        when(analysisJobService.cancelJob("job-gh")).thenReturn(true);
+        when(analysisJobService.cancelJob("missing")).thenReturn(false);
+
+        MockMultipartFile multipartFile = new MockMultipartFile(
+                "project", "test.zip", "application/zip", "dummy".getBytes());
+
+        mockMvc.perform(multipart("/api/orchestrator/jobs/analyze-upload").file(multipartFile))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.jobId").value("job-upload"));
+
+        mockMvc.perform(post("/api/orchestrator/jobs/analyze-github")
+                        .param("repoUrl", "https://github.com/user/repo"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.jobId").value("job-gh"));
+
+        mockMvc.perform(get("/api/orchestrator/jobs/job-gh"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RUNNING"));
+
+        mockMvc.perform(get("/api/orchestrator/jobs/missing"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/orchestrator/jobs/job-gh"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(delete("/api/orchestrator/jobs/missing"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/orchestrator/jobs/analyze")
+                        .param("projectPath", "some/path"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void startLocalAnalysisJob_shouldAcceptWhenEnabledAndRejectWhenServiceMissing() {
+        String expectedNormalized = Path.of("local/repo").toAbsolutePath().normalize().toString();
+        when(analysisJobService.startLocalJob(expectedNormalized)).thenReturn("job-local");
+
+        OrchestratorController enabledController =
+                new OrchestratorController(orchestratorService, projectIngestionService, analysisJobService, true);
+        ResponseEntity<Map<String, String>> response = enabledController.startLocalAnalysisJob("local/repo");
+        assertEquals(202, response.getStatusCode().value());
+        assertEquals("job-local", response.getBody().get("jobId"));
+
+        OrchestratorController withoutJobService =
+                new OrchestratorController(orchestratorService, projectIngestionService, true);
+        ResponseStatusException unavailableEx = assertThrows(
+                ResponseStatusException.class,
+                () -> withoutJobService.startLocalAnalysisJob("local/repo")
+        );
+        assertEquals(503, unavailableEx.getStatusCode().value());
     }
 
     @Test

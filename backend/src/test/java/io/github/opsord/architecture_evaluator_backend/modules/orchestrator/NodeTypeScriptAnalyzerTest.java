@@ -20,7 +20,6 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.project_scann
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -151,5 +150,30 @@ class NodeTypeScriptAnalyzerTest {
         assertEquals("main", metadata.get().getBranch());
         assertEquals("12345678", metadata.get().getCommitHash());
         assertEquals("https://github.com/acme/demo.git", metadata.get().getRepositoryUrl());
+    }
+
+    @Test
+    void supportsOnlyTypeScriptAndJavaScriptLanguages() {
+        ArchitecturalSignalsService signalsService = new ArchitecturalSignalsService();
+        ClassAnalysisService classAnalysisService = new ClassAnalysisService(
+                new ProgramMetricsService(new StatementService()),
+                new ComplexityMetricsService(),
+                new CouplingMetricsService(),
+                new CohesionMetricsService(),
+                signalsService
+        );
+        FileAnalysisService fileAnalysisService = new FileAnalysisService(
+                classAnalysisService,
+                new ImportClassifierService()
+        );
+        NodeTypeScriptAnalyzer analyzer = new NodeTypeScriptAnalyzer(
+                fileAnalysisService,
+                signalsService,
+                new ObjectMapper()
+        );
+
+        assertTrue(analyzer.supports(ProjectLanguage.TYPESCRIPT));
+        assertTrue(analyzer.supports(ProjectLanguage.JAVASCRIPT));
+        assertFalse(analyzer.supports(ProjectLanguage.JAVA));
     }
 }

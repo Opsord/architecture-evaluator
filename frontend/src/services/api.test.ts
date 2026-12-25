@@ -1,8 +1,10 @@
 import axios from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockPost, mockDefaults, mockIsDesktopRuntime } = vi.hoisted(() => ({
+const { mockGet, mockPost, mockDelete, mockDefaults, mockIsDesktopRuntime } = vi.hoisted(() => ({
+  mockGet: vi.fn(),
   mockPost: vi.fn(),
+  mockDelete: vi.fn(),
   mockDefaults: {
     baseURL: '/api/orchestrator',
     headers: { common: {} as Record<string, string> },
@@ -17,7 +19,9 @@ vi.mock('axios', async (importOriginal) => {
     default: {
       ...actual.default,
       create: vi.fn(() => ({
+        get: mockGet,
         post: mockPost,
+        delete: mockDelete,
         defaults: mockDefaults,
       })),
     },
@@ -31,8 +35,10 @@ vi.mock('./desktopRuntime.ts', () => ({
 import {
   analyzeGitHubRepo,
   analyzeProjectUpload,
+  cancelAnalysisJob,
   configureDesktopApi,
   extractApiErrorMessage,
+  getAnalysisJobStatus,
   isRequestCanceled,
 } from './api'
 
@@ -115,5 +121,19 @@ describe('api service', () => {
       'unexpected error',
     )
     expect(extractApiErrorMessage(new Error('boom'))).toContain('unexpected error')
+  })
+
+  it('validates jobId before calling job status or cancel endpoints', async () => {
+    mockGet.mockResolvedValueOnce({ data: { jobId: 'job_123-abc', status: 'RUNNING' } })
+    mockDelete.mockResolvedValueOnce(undefined)
+
+    await getAnalysisJobStatus('job_123-abc')
+    expect(mockGet).toHaveBeenCalledWith('/jobs/job_123-abc', { signal: undefined })
+
+    await cancelAnalysisJob('job_123-abc')
+    expect(mockDelete).toHaveBeenCalledWith('/jobs/job_123-abc')
+
+    expect(() => getAnalysisJobStatus('../admin')).toThrow('Invalid analysis job ID.')
+    await expect(cancelAnalysisJob('job/../../secret')).rejects.toThrow('Invalid analysis job ID.')
   })
 })

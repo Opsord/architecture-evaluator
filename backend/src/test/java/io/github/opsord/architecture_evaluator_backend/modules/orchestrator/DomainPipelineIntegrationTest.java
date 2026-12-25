@@ -261,13 +261,17 @@ class DomainPipelineIntegrationTest {
 
         ProjectAnalysisInstance result = orchestratorService.orchestrateProjectAnalysis(tempDir.toString());
 
-        // POM verification
+        assertPomAndUsers(result);
+        assertRepositoriesAndSpecialTypes(result);
+        assertUserServiceMetrics(result);
+    }
+
+    private void assertPomAndUsers(ProjectAnalysisInstance result) {
         assertNotNull(result.getPomFile());
         assertEquals("21", result.getPomFile().getJavaVersion());
         assertEquals(1, result.getPomFile().getDependencies().size());
         assertEquals("org.springframework.boot", result.getPomFile().getDependencies().get(0).getGroupId());
 
-        // Homonymous User classes both preserved without collision
         assertEquals(1, result.getEntities().size());
         ProcessedClassInstance entityUser = result.getEntities().get(0);
         assertEquals("com.acme.shop.entity.User", entityUser.getClassInstance().getQualifiedName());
@@ -275,20 +279,15 @@ class DomainPipelineIntegrationTest {
         assertEquals(List.of("jakarta.persistence.Entity"),
                 entityUser.getClassAnalysisInstance().getClassifiedDependencies().get(ImportCategory.JAVA_STANDARD));
 
-        ProcessedClassInstance dtoUser = result.getOtherClasses().stream()
-                .filter(p -> "com.acme.shop.dto.User".equals(p.getClassInstance().getQualifiedName()))
-                .findFirst()
-                .orElseThrow();
+        ProcessedClassInstance dtoUser = findByQualifiedName(result.getOtherClasses(), "com.acme.shop.dto.User");
         assertEquals(JavaFileType.RECORD, dtoUser.getClassInstance().getJavaFileType());
         assertNull(dtoUser.getClassAnalysisInstance().getCohesionMetrics());
         assertEquals(List.of("com.acme.shop.service.UserService"), dtoUser.getClassInstance().getDependentClasses());
+    }
 
-        // Repositories: UserRepository (@Repository) + AuditRepository (Spring Data heuristic)
+    private void assertRepositoriesAndSpecialTypes(ProjectAnalysisInstance result) {
         assertEquals(2, result.getRepositories().size());
-        ProcessedClassInstance userRepo = result.getRepositories().stream()
-                .filter(p -> "com.acme.shop.repo.UserRepository".equals(p.getClassInstance().getQualifiedName()))
-                .findFirst()
-                .orElseThrow();
+        ProcessedClassInstance userRepo = findByQualifiedName(result.getRepositories(), "com.acme.shop.repo.UserRepository");
         assertEquals(LayerAnnotation.REPOSITORY, userRepo.getClassInstance().getLayerAnnotation());
         assertEquals(List.of("com.acme.shop.entity.User"), userRepo.getClassInstance().getClassDependencies());
         assertEquals(List.of("com.acme.shop.service.UserService"), userRepo.getClassInstance().getDependentClasses());
@@ -297,31 +296,21 @@ class DomainPipelineIntegrationTest {
         assertEquals(0, userRepo.getClassAnalysisInstance().getComplexityMetrics().getMaxMethodMcCabeCC());
         assertEquals(0.0, userRepo.getClassAnalysisInstance().getComplexityMetrics().getImprovedCC());
 
-        ProcessedClassInstance auditRepo = result.getRepositories().stream()
-                .filter(p -> "com.acme.shop.repo.AuditRepository".equals(p.getClassInstance().getQualifiedName()))
-                .findFirst()
-                .orElseThrow();
+        ProcessedClassInstance auditRepo = findByQualifiedName(result.getRepositories(), "com.acme.shop.repo.AuditRepository");
         assertEquals(LayerAnnotation.REPOSITORY, auditRepo.getClassInstance().getLayerAnnotation());
         assertEquals(JavaFileType.INTERFACE, auditRepo.getClassInstance().getJavaFileType());
         assertNull(auditRepo.getClassAnalysisInstance().getCohesionMetrics());
         assertEquals(0, auditRepo.getClassAnalysisInstance().getComplexityMetrics().getApproxMcCabeCC());
 
-        // Custom exception detected as JavaFileType.EXCEPTION without cohesion
-        ProcessedClassInstance customEx = result.getOtherClasses().stream()
-                .filter(p -> "com.acme.shop.exception.ShopNotFoundException".equals(p.getClassInstance().getQualifiedName()))
-                .findFirst()
-                .orElseThrow();
+        ProcessedClassInstance customEx = findByQualifiedName(result.getOtherClasses(), "com.acme.shop.exception.ShopNotFoundException");
         assertEquals(JavaFileType.EXCEPTION, customEx.getClassInstance().getJavaFileType());
         assertNull(customEx.getClassAnalysisInstance().getCohesionMetrics());
 
-        // Abstract base class detected
-        ProcessedClassInstance baseService = result.getOtherClasses().stream()
-                .filter(p -> "com.acme.shop.service.BaseService".equals(p.getClassInstance().getQualifiedName()))
-                .findFirst()
-                .orElseThrow();
+        ProcessedClassInstance baseService = findByQualifiedName(result.getOtherClasses(), "com.acme.shop.service.BaseService");
         assertEquals(JavaFileType.ABSTRACT_CLASS, baseService.getClassInstance().getJavaFileType());
+    }
 
-        // Service verification: FQN dependencies, LCOM1-5, McCabe CC
+    private void assertUserServiceMetrics(ProjectAnalysisInstance result) {
         assertEquals(1, result.getServices().size());
         ProcessedClassInstance userService = result.getServices().get(0);
         List<String> serviceDeps = userService.getClassInstance().getClassDependencies();
@@ -330,27 +319,24 @@ class DomainPipelineIntegrationTest {
         assertTrue(serviceDeps.contains("com.acme.shop.dto.User"));
         assertTrue(serviceDeps.contains("com.acme.shop.util.NameUtils"));
         assertTrue(serviceDeps.contains("com.acme.shop.service.BaseService"));
-        assertFalse(serviceDeps.contains("com.acme.shop.service.UserService")); // no self-dependency
+        assertFalse(serviceDeps.contains("com.acme.shop.service.UserService"));
 
-        // Cohesion:
-        // - create() is static -> excluded
-        // - listNames() accesses userRepository + items (lambda parameter "prefix" does NOT falsely access field prefix!)
-        //   and calls this::formatUser
-        // - formatUser() accesses prefix and calls tag()
-        // - toDto() accesses prefix
-        // - tag() accesses no fields
-        // So LCOM3 = 3 disconnected components ({listNames}, {formatUser, toDto}, {tag}),
-        // while LCOM4 = 1 connected component via this::formatUser and tag()!
         var cohesion = userService.getClassAnalysisInstance().getCohesionMetrics();
         assertEquals(3, cohesion.getLackOfCohesion3());
         assertEquals(1, cohesion.getLackOfCohesion4());
 
-        // Complexity: formatUser has switch (2 case labels + 1 when guard = 3) + 1 catch + 1 throw (does not subtract) => CC = 1 + 3 + 1 = 5
         var formatUserMethod = userService.getClassInstance().getMethods().stream()
                 .filter(m -> "formatUser".equals(m.getName()))
                 .findFirst()
                 .orElseThrow();
         assertEquals(5, formatUserMethod.getMethodMetrics().getMcCabeComplexity());
+    }
+
+    private ProcessedClassInstance findByQualifiedName(List<ProcessedClassInstance> list, String fqn) {
+        return list.stream()
+                .filter(p -> fqn.equals(p.getClassInstance().getQualifiedName()))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
