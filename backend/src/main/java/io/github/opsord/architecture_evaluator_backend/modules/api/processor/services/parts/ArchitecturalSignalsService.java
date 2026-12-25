@@ -373,6 +373,9 @@ public class ArchitecturalSignalsService {
             List<String> misleadingRoot) {
         ClassInstance cls = pci.getClassInstance();
         ArchitecturalSignalsDTO signals = getSignals(pci);
+        if (cls == null || signals == null) {
+            return;
+        }
         HexagonalRole initialRole = signals.getHexagonalRole();
         String ifaceId = resolveId(pci);
         List<ProcessedClassInstance> implementors = ifaceId != null

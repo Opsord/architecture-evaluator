@@ -1,8 +1,10 @@
 package io.github.opsord.architecture_evaluator_backend.modules.orchestrator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.exceptions.GitHubDownloadException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.GitMetadataDTO;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.instances.ProjectAnalysisInstance;
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.AnalysisProgressListener;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.GitMetadataService;
 import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.NodeTypeScriptAnalyzer;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.class_instance.parts.statement.StatementService;
@@ -175,5 +177,61 @@ class NodeTypeScriptAnalyzerTest {
         assertTrue(analyzer.supports(ProjectLanguage.TYPESCRIPT));
         assertTrue(analyzer.supports(ProjectLanguage.JAVASCRIPT));
         assertFalse(analyzer.supports(ProjectLanguage.JAVA));
+    }
+
+    @Test
+    void nodeAnalyzerReportsProgressAndHandlesEmptyProject(@TempDir Path tempDir) throws IOException {
+        Files.writeString(tempDir.resolve("package.json"), "{\"name\":\"empty-js\"}");
+
+        ArchitecturalSignalsService signalsService = new ArchitecturalSignalsService();
+        ClassAnalysisService classAnalysisService = new ClassAnalysisService(
+                new ProgramMetricsService(new StatementService()),
+                new ComplexityMetricsService(),
+                new CouplingMetricsService(),
+                new CohesionMetricsService(),
+                signalsService
+        );
+        FileAnalysisService fileAnalysisService = new FileAnalysisService(
+                classAnalysisService,
+                new ImportClassifierService()
+        );
+        NodeTypeScriptAnalyzer analyzer = new NodeTypeScriptAnalyzer(
+                fileAnalysisService,
+                signalsService,
+                new ObjectMapper()
+        );
+
+        List<String> stages = new java.util.ArrayList<>();
+        DetectedProject detected = new DetectedProject(tempDir.toFile(), ".", ProjectLanguage.JAVASCRIPT);
+        assertThrows(IOException.class, () -> analyzer.analyze(detected, (s, p, d) -> stages.add(s)));
+        assertTrue(stages.contains("ANALYZING"));
+
+        // Cover AnalysisProgressListener.orNoop(null) and GitHubDownloadException constructors
+        AnalysisProgressListener.orNoop(null).onProgress("SCANNING", 10, "noop");
+        GitHubDownloadException ex1 = new GitHubDownloadException("not found", 404);
+        GitHubDownloadException ex2 = new GitHubDownloadException("io fail", 502, new IOException("cause"));
+        assertEquals(404, ex1.getHttpStatus());
+        assertEquals(502, ex2.getHttpStatus());
+    }
+
+    @Test
+    void scannerDetectsJavaScriptProjectAndIgnoresNodeModules(@TempDir Path tempDir) throws IOException {
+        Path jsDir = tempDir.resolve("js-app");
+        Files.createDirectories(jsDir.resolve("src"));
+        Files.createDirectories(jsDir.resolve("node_modules/pkg"));
+        Files.writeString(jsDir.resolve("package.json"), "{\"name\":\"js-app\"}");
+        Files.writeString(jsDir.resolve("src/index.js"), "export function hello() { return 'hi'; }");
+        Files.writeString(jsDir.resolve("node_modules/pkg/index.ts"), "export const x = 1;");
+
+        Path emptyNode = tempDir.resolve("empty-node");
+        Files.createDirectories(emptyNode);
+        Files.writeString(emptyNode.resolve("package.json"), "{\"name\":\"empty\"}");
+
+        ScannerService scanner = new ScannerService();
+        List<DetectedProject> projects = scanner.detectProjects(tempDir.toFile());
+
+        assertEquals(1, projects.size());
+        assertEquals(ProjectLanguage.JAVASCRIPT, projects.get(0).language());
+        assertEquals("js-app", projects.get(0).relativePath());
     }
 }

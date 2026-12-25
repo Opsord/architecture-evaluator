@@ -152,4 +152,35 @@ class OrchestratorServiceCoverageTest {
         assertEquals("my-platform", result.getProjectName());
         assertEquals(2, result.getSubProjects().size());
     }
+
+    @Test
+    void orchestrateProjectAnalysis_handlesFallbackAndFailurePaths(@TempDir Path tempDir) throws IOException {
+        when(scannerService.detectProjects(any(File.class))).thenReturn(List.of());
+        when(scannerService.findProjectRoot(any(File.class))).thenReturn(null);
+
+        OrchestratorService emptyService = new OrchestratorService(
+                scannerService, List.of(), javaSpringAnalyzer, gitMetadataService);
+        assertThrows(IOException.class, () -> emptyService.orchestrateProjectAnalysis(tempDir.toString()));
+
+        DetectedProject tsProj = new DetectedProject(tempDir.toFile(), ".", ProjectLanguage.TYPESCRIPT);
+        when(scannerService.detectProjects(any(File.class))).thenReturn(List.of(tsProj));
+        when(gitMetadataService.extractFromDirectory(any(File.class), any())).thenReturn(Optional.empty());
+        assertThrows(IOException.class, () -> emptyService.orchestrateProjectAnalysis(tempDir.toString()));
+
+        LanguageAnalyzer failingAnalyzer = new LanguageAnalyzer() {
+            @Override
+            public boolean supports(ProjectLanguage language) {
+                return language == ProjectLanguage.TYPESCRIPT;
+            }
+
+            @Override
+            public ProjectAnalysisInstance analyze(DetectedProject detectedProject) throws IOException {
+                throw new IOException("boom");
+            }
+        };
+        OrchestratorService failingService = new OrchestratorService(
+                scannerService, List.of(failingAnalyzer), javaSpringAnalyzer, gitMetadataService);
+        IOException ex = assertThrows(IOException.class, () -> failingService.orchestrateProjectAnalysis(tempDir.toString()));
+        assertEquals("boom", ex.getMessage());
+    }
 }
