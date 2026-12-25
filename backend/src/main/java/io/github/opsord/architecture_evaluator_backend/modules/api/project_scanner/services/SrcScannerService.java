@@ -1,5 +1,6 @@
 package io.github.opsord.architecture_evaluator_backend.modules.api.project_scanner.services;
 
+import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.services.AnalysisCancelledException;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.instances.file_instance.FileInstance;
 import io.github.opsord.architecture_evaluator_backend.modules.api.parser.services.file_instance.FileInstanceService;
 import jakarta.annotation.PreDestroy;
@@ -17,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 
 @Service
 public class SrcScannerService {
@@ -78,6 +80,14 @@ public class SrcScannerService {
      * Parses Java files into FileInstance objects using a bounded daemon executor.
      */
     public List<FileInstance> parseJavaFiles(List<File> javaFiles, File projectRoot) {
+        return parseJavaFiles(javaFiles, projectRoot, null);
+    }
+
+    /**
+     * Parses Java files into FileInstance objects, optionally reporting parsed file counts
+     * and propagating cancellation if the calling thread is interrupted.
+     */
+    public List<FileInstance> parseJavaFiles(List<File> javaFiles, File projectRoot, IntConsumer onFileParsed) {
         if (javaFiles == null || javaFiles.isEmpty()) {
             return List.of();
         }
@@ -85,6 +95,9 @@ public class SrcScannerService {
         List<Future<FileInstance>> futures = new ArrayList<>(javaFiles.size());
         for (File javaFile : javaFiles) {
             futures.add(parserExecutor.submit(() -> {
+                if (Thread.currentThread().isInterrupted()) {
+                    return null;
+                }
                 try {
                     return fileInstanceService.parseJavaFile(javaFile, projectRoot);
                 } catch (Exception e) {
@@ -95,11 +108,16 @@ public class SrcScannerService {
         }
 
         List<FileInstance> results = new ArrayList<>(javaFiles.size());
+        int processed = 0;
         for (Future<FileInstance> future : futures) {
             try {
                 FileInstance instance = future.get();
                 if (instance != null) {
                     results.add(instance);
+                }
+                processed++;
+                if (onFileParsed != null) {
+                    onFileParsed.accept(processed);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -107,8 +125,9 @@ public class SrcScannerService {
                     remaining.cancel(true);
                 }
                 logger.warn("Java file parsing interrupted", e);
-                break;
+                throw new AnalysisCancelledException();
             } catch (ExecutionException e) {
+                processed++;
                 logger.error("Unexpected execution error while parsing Java file", e.getCause());
             }
         }

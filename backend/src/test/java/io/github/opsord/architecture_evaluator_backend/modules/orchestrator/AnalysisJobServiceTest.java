@@ -13,7 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.File;
 import java.io.IOException;
@@ -111,6 +113,35 @@ class AnalysisJobServiceTest {
         AnalysisJobStatusDTO status = jobService.getJobStatus(jobId).orElseThrow();
         assertEquals("CANCELLED", status.getStatus());
         assertNull(status.getResult());
+    }
+
+    @Test
+    void startLocalJob_shouldRejectWhenMaxActiveJobsReached() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AnalysisJobService limitedService = new AnalysisJobService(
+                fileManagerService, projectIngestionService, orchestratorService, 1);
+
+        try {
+            when(orchestratorService.orchestrateProjectAnalysis(eq("/repo-1"), eq(null), any(AnalysisProgressListener.class)))
+                    .thenAnswer(invocation -> {
+                        entered.countDown();
+                        release.await(2, TimeUnit.SECONDS);
+                        return new ProjectAnalysisInstance();
+                    });
+
+            limitedService.startLocalJob("/repo-1");
+            assertTrue(entered.await(2, TimeUnit.SECONDS));
+
+            ResponseStatusException ex = assertThrows(
+                    ResponseStatusException.class,
+                    () -> limitedService.startLocalJob("/repo-2")
+            );
+            assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        } finally {
+            release.countDown();
+            limitedService.shutdown();
+        }
     }
 
     private AnalysisJobStatusDTO awaitTerminalStatus(String jobId) throws InterruptedException {

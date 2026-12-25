@@ -11,7 +11,7 @@ import type {
     SceneLayoutMode,
 } from "./types.ts";
 import { matchesImportGroups } from "./externalDependencyRules.ts";
-import type { ExternalImportGroup } from "./externalDependencyRules.ts";
+import type { ExternalImportGroup, ExternalRuleLanguage } from "./externalDependencyRules.ts";
 import {
     getAllUnits,
     inferHexagonalRole,
@@ -160,7 +160,7 @@ const EXTERNAL_RULES: readonly ExternalRule[] = [
         remediationHint:
             "Keep Domain free of frameworks: register the class as a bean from configuration, or move the technical code to an adapter behind an outbound port.",
         roles: ["DOMAIN"],
-        groups: ["SPRING", "WEB", "PERSISTENCE", "SDK"],
+        groups: ["FRAMEWORK", "WEB", "PERSISTENCE", "SDK"],
         severity: "HIGH",
     },
     {
@@ -298,23 +298,35 @@ function buildProjectRoleMap(projectData: ProjectAnalysisDTO): Map<string, Hexag
     return roleByName;
 }
 
+function resolveRuleLanguage(language: string | undefined): ExternalRuleLanguage | null {
+    if (!language || language === "JAVA") {
+        return "JAVA";
+    }
+    if (language === "TYPESCRIPT" || language === "JAVASCRIPT") {
+        return "NODE";
+    }
+    return null;
+}
+
 /**
  * `domainPure` alone is not enough: an HTTP or payment client without annotations is also "pure",
  * and that one does need a port.
  */
 function isMisplacedType(
     unit: ProcessedClassInstance,
-    isJavaProject: boolean,
+    ruleLanguage: ExternalRuleLanguage | null,
     roleByName: Map<string, HexagonalRole>,
 ): boolean {
+    if (!ruleLanguage) {
+        return false;
+    }
     const ci = unit.classInstance;
     return (
-        isJavaProject &&
         unit.classAnalysisInstance?.architecturalSignals?.domainPure === true &&
         (ci?.superClasses ?? []).length === 0 &&
         (ci?.implementedInterfaces ?? []).length === 0 &&
         !collectImports(unit).some((name) =>
-            matchesImportGroups(name, ["WEB", "PERSISTENCE", "SDK", "NETWORK_IO"]),
+            matchesImportGroups(name, ["WEB", "PERSISTENCE", "SDK", "NETWORK_IO"], ruleLanguage),
         ) &&
         !(ci?.classDependencies ?? []).some((dep) => isAdapterRole(roleByName.get(dep)))
     );
@@ -322,7 +334,7 @@ function isMisplacedType(
 
 function classifyAdapterTarget(
     unit: ProcessedClassInstance | undefined,
-    isJavaProject: boolean,
+    ruleLanguage: ExternalRuleLanguage | null,
     roleByName: Map<string, HexagonalRole>,
 ): KindClassification {
     if (unit) {
@@ -348,7 +360,7 @@ function classifyAdapterTarget(
                     "Inject a small typed object with only the values this class needs instead of the configuration class.",
             };
         }
-        if (isMisplacedType(unit, isJavaProject, roleByName)) {
+        if (isMisplacedType(unit, ruleLanguage, roleByName)) {
             return {
                 kind: "MISPLACED_TYPE",
                 severity: "LOW",
@@ -379,8 +391,25 @@ function findImportsOf(target: ViolationEndpoint, imports: string[]): string[] {
     );
 }
 
-/** Synthetic endpoint for a type that is not part of the project. */
-function buildExternalEndpoint(importName: string): ViolationEndpoint {
+/** Synthetic endpoint for a type or package that is not part of the project. */
+function buildExternalEndpoint(
+    importName: string,
+    ruleLanguage: ExternalRuleLanguage = "JAVA",
+): ViolationEndpoint {
+    if (ruleLanguage === "NODE") {
+        const isScoped = importName.startsWith("@");
+        const parts = importName.split("/");
+        const packageName = isScoped && parts.length >= 2 ? `${parts[0]}/${parts[1]}` : parts[0];
+        const name = isScoped && parts.length === 2 ? importName : parts[parts.length - 1];
+        return {
+            id: `external:${importName}`,
+            name,
+            qualifiedName: importName,
+            packageName,
+            zone: "External",
+            role: "EXTERNAL",
+        };
+    }
     const segments = importName.split(".");
     // Static imports include the member after the type: a.b.Type.MEMBER
     const typeIndex = segments.findIndex((segment) => /^[A-Z]/.test(segment));
@@ -460,7 +489,7 @@ export function buildViolationReport({
     }
 
     const isHexagonal = architecture === "hexagonal";
-    const isJavaProject = !projectData.language || projectData.language === "JAVA";
+    const ruleLanguage = resolveRuleLanguage(projectData.language);
     // Covers the whole project so the module filter does not change how a target is classified.
     const roleByName = isHexagonal
         ? buildProjectRoleMap(projectData)
@@ -480,7 +509,7 @@ export function buildViolationReport({
     const adapterKindOf = (cubeId: string): KindClassification => {
         let kind = adapterKindByCubeId.get(cubeId);
         if (!kind) {
-            kind = classifyAdapterTarget(cubeById.get(cubeId)?.data, isJavaProject, roleByName);
+            kind = classifyAdapterTarget(cubeById.get(cubeId)?.data, ruleLanguage, roleByName);
             adapterKindByCubeId.set(cubeId, kind);
         }
         return kind;
@@ -621,7 +650,7 @@ export function buildViolationReport({
             }
 
             // Legacy roles are not reliable enough, and PURITY does not declare a class as Domain.
-            if (!isJavaProject || !roleSource || roleSource === "PURITY") {
+            if (!ruleLanguage || !roleSource || roleSource === "PURITY") {
                 continue;
             }
             const rules = EXTERNAL_RULES.filter((rule) => rule.roles.includes(role));
@@ -630,7 +659,9 @@ export function buildViolationReport({
             }
             const unitImports = importsOf(cube.id);
             for (const rule of rules) {
-                const imports = unitImports.filter((name) => matchesImportGroups(name, rule.groups));
+                const imports = unitImports.filter((name) =>
+                    matchesImportGroups(name, rule.groups, ruleLanguage),
+                );
                 if (imports.length === 0) {
                     continue;
                 }
@@ -643,7 +674,7 @@ export function buildViolationReport({
                     severity: rule.severity,
                     kind: "EXTERNAL_DEPENDENCY",
                     evidence: buildEvidence(cube.data, imports),
-                    dependsOn: buildExternalEndpoint(imports[0]),
+                    dependsOn: buildExternalEndpoint(imports[0], ruleLanguage),
                 });
             }
         }
@@ -780,7 +811,7 @@ export function formatViolationReportMarkdown(report: ViolationReport): string {
         lines.push("- **Domain (Ring 0)** may only depend on Domain, Outbound/generic Ports, or Inbound Ports declared in Domain. It must not use frameworks or SDKs.");
         lines.push("- **Application (Ring 1)** and **Ports (Ring 2)** may not depend on **Adapters (Ring 3)**, web, persistence or SDK types.");
         lines.push("- **Adapters (Ring 3)** may depend on any inner ring.");
-        lines.push("- Unclassified classes are not evaluated. Framework and SDK rules apply to Java projects only.");
+        lines.push("- Unclassified classes are not evaluated. Framework and SDK rules apply to Java, TypeScript and JavaScript projects.");
     } else {
         lines.push("- Allowed flow: **Controllers → Services → Repositories → Entities & Documents**.");
         lines.push("- A lower tier must not depend on a higher tier (reverse-layer dependency).");

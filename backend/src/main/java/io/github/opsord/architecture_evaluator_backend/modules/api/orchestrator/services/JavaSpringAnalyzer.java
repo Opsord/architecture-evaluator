@@ -51,9 +51,34 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
 
     @Override
     public ProjectAnalysisInstance analyze(DetectedProject detectedProject) throws IOException {
+        return analyze(detectedProject, AnalysisProgressListener.NOOP);
+    }
+
+    @Override
+    public ProjectAnalysisInstance analyze(
+            DetectedProject detectedProject,
+            AnalysisProgressListener progressListener) throws IOException {
+        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
         File projectRoot = detectedProject.projectRoot();
+        listener.onProgress("ANALYZING", 5, "Scanning Java source files...");
         List<File> srcFiles = srcScannerService.scanSrcFolder(new File(projectRoot, "src"));
-        List<FileInstance> fileInstances = srcScannerService.parseJavaFiles(srcFiles, projectRoot);
+        int totalFiles = srcFiles.size();
+        int[] lastReportedPct = new int[]{-1};
+        List<FileInstance> fileInstances = listener == AnalysisProgressListener.NOOP
+                ? srcScannerService.parseJavaFiles(srcFiles, projectRoot)
+                : srcScannerService.parseJavaFiles(
+                        srcFiles,
+                        projectRoot,
+                        completed -> {
+                            int parsePct = 10 + (int) Math.round((completed * 45.0) / Math.max(1, totalFiles));
+                            if (parsePct != lastReportedPct[0] || completed == totalFiles) {
+                                lastReportedPct[0] = parsePct;
+                                listener.onProgress(
+                                        "ANALYZING",
+                                        parsePct,
+                                        String.format("Parsing Java files (%d/%d)...", completed, totalFiles));
+                            }
+                        });
         if (fileInstances.isEmpty()) {
             logger.warn("No Java files found in the project at {}", projectRoot.getAbsolutePath());
             throw new IOException("No Java files found in the project");
@@ -67,8 +92,10 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
         Optional<PomFileInstance> pomFileInstance = pomScannerService.scanPomFile(projectRoot);
         Optional<GradleFileInstance> gradleFileInstance = gradleScannerService.scanGradleFile(projectRoot);
 
+        listener.onProgress("ANALYZING", 65, "Resolving class dependencies...");
         populateClassDependencies(fileInstancesWithoutTests);
 
+        listener.onProgress("ANALYZING", 80, "Analyzing architectural signals...");
         String internalBasePackage = determineInternalBasePackage(pomFileInstance, gradleFileInstance, fileInstances);
         List<ProcessedClassInstance> processedClasses = fileInstances.stream()
                 .flatMap(compilationUnit -> analysisService.analyseFileInstance(
@@ -78,6 +105,7 @@ public class JavaSpringAnalyzer implements LanguageAnalyzer {
                         gradleFileInstance).stream())
                 .toList();
 
+        listener.onProgress("ANALYZING", 92, "Refining hexagonal graph...");
         architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
 
         ProjectAnalysisInstance instance = ProjectAnalysisOrganizer.organize(processedClasses);

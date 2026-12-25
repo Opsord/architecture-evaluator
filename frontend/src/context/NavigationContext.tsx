@@ -44,6 +44,7 @@ export const NavigationProvider: React.FC<{ children: ReactNode }> = ({ children
   );
 };
 
+// oxlint-disable-next-line react/only-export-components
 export const useNavigation = () => {
   const context = useContext(NavigationContext);
   if (context === undefined) {

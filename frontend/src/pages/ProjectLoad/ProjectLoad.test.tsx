@@ -207,4 +207,21 @@ describe('ProjectLoad page & forms', () => {
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument())
     expect(folderInput.closest('[hidden]')).toBeNull()
   })
+
+  it('clears an active API error when switching tabs', async () => {
+    const user = userEvent.setup()
+    mockStartGitHubJob.mockRejectedValueOnce(new Error('Repository not found'))
+
+    renderProjectLoad()
+
+    await user.click(screen.getByLabelText(/Get from GitHub/i))
+    const repoInput = screen.getByLabelText(/GitHub repository URL/i)
+    await user.type(repoInput, 'https://github.com/Opsord/missing-repo')
+    await user.click(screen.getByRole('button', { name: 'Clone and Analyze' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Repository not found/i)
+
+    await user.click(screen.getByLabelText(/Upload project archive/i))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

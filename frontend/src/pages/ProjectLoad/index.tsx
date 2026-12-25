@@ -60,6 +60,7 @@ const ProjectLoad: React.FC = () => {
         progress,
         detail,
         cancelAnalysis,
+        clearError,
         setProgressPanelVisible,
     } = useAnalysisContext();
 
@@ -92,6 +93,13 @@ const ProjectLoad: React.FC = () => {
             setProgressPanelVisible(false);
         };
     }, [showNewAnalysis, setProgressPanelVisible]);
+
+    const handleTabChange = (nextTab: ProjectSourceOption) => {
+        if (nextTab !== activeTab) {
+            clearError();
+            setActiveTab(nextTab);
+        }
+    };
 
     const handleOpenIn = async (
         id: string,
@@ -194,7 +202,7 @@ const ProjectLoad: React.FC = () => {
                             <div className="rounded-xl bg-swamp-50/50 border border-swamp-100 p-5 flex flex-col justify-center">
                                 <OptionSelector
                                     value={activeTab}
-                                    onChange={setActiveTab}
+                                    onChange={handleTabChange}
                                     disabled={isAnalyzing}
                                 />
                             </div>

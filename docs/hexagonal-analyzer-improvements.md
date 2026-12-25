@@ -1,6 +1,6 @@
-# Mejoras del analizador hexagonal: guía de implementación
+# Mejoras del analizador hexagonal — Documento de diseño
 
-Guía para corregir la detección de violaciones hexagonales de ArchEv. La implementan **dos agentes en paralelo**: backend (sección 5) y frontend (sección 6). Ambos deben leer también las secciones 1 a 4. Los números de línea cambian: localiza por nombre de símbolo.
+Especificación técnica para la detección de violaciones de arquitectura hexagonal en ArchEv (clasificación de roles en backend y reglas/reporte v2 en frontend).
 
 ## 1. Contexto
 
@@ -31,28 +31,12 @@ La extracción de dependencias funciona bien. Fallan la clasificación de roles,
 
 > El proyecto analizado es privado. No incluyas nombres, rutas ni código de clientes en este repositorio. Usa ejemplos sintéticos con `com.acme`.
 
-## 2. Reglas para ambos agentes
+## 2. Restricciones de diseño
 
-**Archivos del dueño con cambios sin confirmar. No los edites, reviertas, formatees ni confirmes:**
-
-- `backend/.../orchestrator/controllers/OrchestratorController.java`
-- `backend/.../orchestrator/services/`: `OrchestratorService`, `ProjectIngestionService`, `AnalysisCancelledException`, `AnalysisJobService`, `AnalysisProgressListener`
-- `backend/.../orchestrator/instances/AnalysisJobStatusDTO.java`
-- `backend/src/test/.../orchestrator/`: `OrchestratorControllerTest`, `AnalysisJobServiceTest`
-- `frontend/src/components/`: `Layout.tsx`, `Layout.test.tsx`, `GlobalAnalysisBanner.tsx`
-- `frontend/src/context/`: `AnalysisContext.tsx`, `AnalysisContext.test.tsx`
-- `frontend/src/pages/ProjectLoad/**`
-- `frontend/src/services/`: `api.ts`, `folderZipper.ts`
-
-Antes de empezar, ejecuta `git status --short`. Si un archivo que necesitas ya aparece modificado y no es tuyo, detente y avisa.
-
-**Otras restricciones:**
-
-- Cada agente edita solo los archivos de su paquete. Nadie hace commit, `stash`, `reset` ni `checkout`.
-- No agregues endpoints, persistencia ni código fuente a la respuesta JSON.
-- Mantén el recorrido de clases y dependencias en O(n).
-- El extractor TypeScript (`analyzers/`) y `desktop/` no se modifican. El `app.jar` de escritorio es un artefacto ignorado por git; el dueño lo regenera al publicar.
-- Los textos visibles van en inglés, tal como aparecen en esta guía.
+- No incluir código fuente ni persistencia adicional en la respuesta JSON del análisis.
+- Mantener el recorrido de clases y dependencias en complejidad O(n).
+- Los campos nuevos del contrato son opcionales en el frontend para preservar compatibilidad con análisis guardados en IndexedDB.
+- Los textos visibles en la UI y reportes exportados van en inglés.
 
 ## 3. Mapa del código
 
@@ -76,7 +60,7 @@ Prefijo frontend: `frontend/src/pages/DashboardV2/components/canvas/layouts/`.
 
 ## 4. Contrato entre backend y frontend
 
-Es fijo: si un agente necesita cambiarlo, debe avisar antes. Todos los campos nuevos son **opcionales en el frontend**, porque los análisis guardados en IndexedDB no los tienen.
+Todos los campos nuevos son **opcionales en el frontend**, porque los análisis guardados en IndexedDB no los tienen.
 
 ```ts
 type HexagonalLayer = "DOMAIN" | "APPLICATION" | "INFRASTRUCTURE";

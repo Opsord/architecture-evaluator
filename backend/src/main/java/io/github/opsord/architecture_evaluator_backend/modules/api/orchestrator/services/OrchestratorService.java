@@ -117,13 +117,27 @@ public class OrchestratorService {
             String projectLabel = detected.relativePath() != null && !detected.relativePath().equals(".")
                     ? detected.relativePath()
                     : detected.language().name().toLowerCase() + " codebase";
-            int stageProgress = 55 + (int) Math.round((index * 38.0) / Math.max(1, totalProjects));
+            int stageStart = 55 + (int) Math.round((index * 38.0) / Math.max(1, totalProjects));
+            int stageEnd = 55 + (int) Math.round(((index + 1) * 38.0) / Math.max(1, totalProjects));
+            String prefix = totalProjects > 1
+                    ? String.format("[%d/%d %s] ", index + 1, totalProjects, projectLabel)
+                    : "";
             String detail = totalProjects > 1
                     ? String.format("Analyzing %s (%d/%d)...", projectLabel, index + 1, totalProjects)
                     : String.format("Analyzing %s...", projectLabel);
-            listener.onProgress("ANALYZING", stageProgress, detail);
+            listener.onProgress("ANALYZING", stageStart, detail);
+            AnalysisProgressListener projectListener = listener == AnalysisProgressListener.NOOP
+                    ? AnalysisProgressListener.NOOP
+                    : (subStage, subProgress, subDetail) -> {
+                        int clamped = Math.max(0, Math.min(100, subProgress));
+                        int scaled = stageStart + (int) Math.round(((stageEnd - stageStart) * clamped) / 100.0);
+                        String combinedDetail = (subDetail != null && !subDetail.isBlank())
+                                ? prefix + subDetail
+                                : detail;
+                        listener.onProgress(subStage != null ? subStage : "ANALYZING", scaled, combinedDetail);
+                    };
             try {
-                ProjectAnalysisInstance result = analyzer.get().analyze(detected);
+                ProjectAnalysisInstance result = analyzer.get().analyze(detected, projectListener);
                 if (resolvedGitMetadata != null) {
                     result.setGitMetadata(resolvedGitMetadata);
                 }

@@ -5,8 +5,11 @@ import io.github.opsord.architecture_evaluator_backend.modules.api.orchestrator.
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.File;
 import java.io.IOException;
@@ -18,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -26,21 +31,36 @@ public class AnalysisJobService {
 
     private static final Logger logger = LoggerFactory.getLogger(AnalysisJobService.class);
     private static final long FINISHED_JOB_TTL_MS = 2 * 60 * 1000L;
+    private static final long CLEANUP_INTERVAL_SECONDS = 60L;
+    private static final int DEFAULT_MAX_ACTIVE_JOBS = 12;
 
     private final FileManagerService fileManagerService;
     private final ProjectIngestionService projectIngestionService;
     private final OrchestratorService orchestratorService;
     private final ExecutorService executor;
+    private final ScheduledExecutorService cleanupExecutor;
+    private final int maxActiveJobs;
     private final Map<String, JobEntry> jobs = new ConcurrentHashMap<>();
 
+    @Autowired
     public AnalysisJobService(
             FileManagerService fileManagerService,
             ProjectIngestionService projectIngestionService,
             OrchestratorService orchestratorService
     ) {
+        this(fileManagerService, projectIngestionService, orchestratorService, DEFAULT_MAX_ACTIVE_JOBS);
+    }
+
+    public AnalysisJobService(
+            FileManagerService fileManagerService,
+            ProjectIngestionService projectIngestionService,
+            OrchestratorService orchestratorService,
+            int maxActiveJobs
+    ) {
         this.fileManagerService = fileManagerService;
         this.projectIngestionService = projectIngestionService;
         this.orchestratorService = orchestratorService;
+        this.maxActiveJobs = Math.max(1, maxActiveJobs);
         int poolSize = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
         AtomicInteger threadCounter = new AtomicInteger(1);
         this.executor = Executors.newFixedThreadPool(poolSize, runnable -> {
@@ -48,10 +68,22 @@ public class AnalysisJobService {
             thread.setDaemon(true);
             return thread;
         });
+        this.cleanupExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "archev-analysis-job-cleanup");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.cleanupExecutor.scheduleAtFixedRate(
+                this::cleanupExpiredJobs,
+                CLEANUP_INTERVAL_SECONDS,
+                CLEANUP_INTERVAL_SECONDS,
+                TimeUnit.SECONDS
+        );
     }
 
     public String startUploadJob(MultipartFile projectArchive) throws IOException {
         cleanupExpiredJobs();
+        ensureCapacity(null);
         // Persist the multipart upload synchronously before the HTTP request ends
         File savedArchive = fileManagerService.saveUploadedFile(projectArchive);
         File tempDir = savedArchive != null ? savedArchive.getParentFile() : null;
@@ -69,6 +101,7 @@ public class AnalysisJobService {
 
     public String startGitHubJob(String repoUrl) {
         cleanupExpiredJobs();
+        ensureCapacity(null);
         return submitJob(
                 "DOWNLOADING",
                 5,
@@ -80,6 +113,7 @@ public class AnalysisJobService {
 
     public String startLocalJob(String projectPath) {
         cleanupExpiredJobs();
+        ensureCapacity(null);
         return submitJob(
                 "SCANNING",
                 10,
@@ -114,6 +148,7 @@ public class AnalysisJobService {
             JobTask task,
             Runnable onEarlyCancelCleanup
     ) {
+        ensureCapacity(onEarlyCancelCleanup);
         String jobId = UUID.randomUUID().toString();
         JobEntry entry = new JobEntry(jobId, initialStage, initialProgress, initialDetail, onEarlyCancelCleanup);
         jobs.put(jobId, entry);
@@ -153,6 +188,23 @@ public class AnalysisJobService {
         return jobId;
     }
 
+    private void ensureCapacity(Runnable onRejectCleanup) {
+        long activeCount = jobs.values().stream().filter(JobEntry::isActive).count();
+        if (activeCount >= maxActiveJobs) {
+            if (onRejectCleanup != null) {
+                try {
+                    onRejectCleanup.run();
+                } catch (Exception ignored) {
+                    // Best-effort temp cleanup
+                }
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many analysis jobs are currently running. Please wait a moment and try again."
+            );
+        }
+    }
+
     private void cleanupExpiredJobs() {
         long now = Instant.now().toEpochMilli();
         jobs.entrySet().removeIf(e -> e.getValue().isExpired(now));
@@ -160,6 +212,7 @@ public class AnalysisJobService {
 
     @PreDestroy
     public void shutdown() {
+        cleanupExecutor.shutdownNow();
         executor.shutdownNow();
     }
 
@@ -291,6 +344,10 @@ public class AnalysisJobService {
                     // Best-effort temp cleanup
                 }
             }
+        }
+
+        private synchronized boolean isActive() {
+            return "QUEUED".equals(status) || "RUNNING".equals(status);
         }
 
         private synchronized boolean isExpired(long nowMs) {

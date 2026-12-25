@@ -10,4 +10,10 @@ public interface LanguageAnalyzer {
     boolean supports(ProjectLanguage language);
 
     ProjectAnalysisInstance analyze(DetectedProject detectedProject) throws IOException;
+
+    default ProjectAnalysisInstance analyze(
+            DetectedProject detectedProject,
+            AnalysisProgressListener progressListener) throws IOException {
+        return analyze(detectedProject);
+    }
 }

@@ -323,6 +323,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 };
 
+// oxlint-disable-next-line react/only-export-components
 export const useProjectContext = (): ProjectContextType => {
     const context = useContext(ProjectContext);
     if (!context) {

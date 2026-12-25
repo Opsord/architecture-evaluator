@@ -784,6 +784,31 @@ class ArchitecturalSignalsServiceTest {
         assertReason(signalsOf(port), RoleSource.PORT_RULE, "output");
     }
 
+    @Test
+    void cloudSdksSqlAndMongoImportsMarkClassAsNotDomainPure() {
+        ClassInstance awsUser = newClass(
+                "com.acme.orders.domain", "OrderExporter", JavaFileType.CLASS, LayerAnnotation.OTHER);
+        ClassInstance stripeUser = newClass(
+                "com.acme.orders.domain", "PaymentCalc", JavaFileType.CLASS, LayerAnnotation.OTHER);
+        ClassInstance sqlUser = newClass(
+                "com.acme.orders.domain", "ReportQuery", JavaFileType.CLASS, LayerAnnotation.OTHER);
+        ClassInstance mongoUser = newClass(
+                "com.acme.orders.domain", "AuditLog", JavaFileType.CLASS, LayerAnnotation.OTHER);
+
+        assertFalse(service.analyzeSignals(
+                awsUser, Map.of(ImportCategory.EXTERNAL_KNOWN, List.of("software.amazon.awssdk.services.s3.S3Client")))
+                .isDomainPure());
+        assertFalse(service.analyzeSignals(
+                stripeUser, Map.of(ImportCategory.EXTERNAL_KNOWN, List.of("com.stripe.Stripe")))
+                .isDomainPure());
+        assertFalse(service.analyzeSignals(
+                sqlUser, Map.of(ImportCategory.JAVA_STANDARD, List.of("java.sql.Connection")))
+                .isDomainPure());
+        assertFalse(service.analyzeSignals(
+                mongoUser, Map.of(ImportCategory.EXTERNAL_KNOWN, List.of("org.mongodb.client.MongoClient")))
+                .isDomainPure());
+    }
+
     /** Inbound port, the controller that uses it, and the given class implementing it, in that order. */
     private List<ProcessedClassInstance> inboundPortProject(String implPackage, String implName) {
         String portFqn = "com.acme.orders.application.ports.input.PricePort";

@@ -393,15 +393,28 @@ describe("violation kind, severity and remediation", () => {
         expect(violation.kind).toBe("ADAPTER_DEPENDENCY");
     });
 
-    it("does not call a type misplaced in TypeScript projects", () => {
-        const report = buildReport(
+    it("classifies a pure helper in TypeScript as misplaced unless it uses network or SDK imports", () => {
+        const misplaced = buildReport(
             [
                 makeUnit({ ...APPLICATION_UNIT, classDependencies: [ADAPTER_ID] }),
                 makeUnit({ ...ADAPTER_UNIT, domainPure: true }),
             ],
             { language: "TYPESCRIPT" },
         );
-        expect(violationsOf(report)[0].kind).toBe("ADAPTER_DEPENDENCY");
+        expect(violationsOf(misplaced)[0].kind).toBe("MISPLACED_TYPE");
+
+        const httpClient = buildReport(
+            [
+                makeUnit({ ...APPLICATION_UNIT, classDependencies: [ADAPTER_ID] }),
+                makeUnit({
+                    ...ADAPTER_UNIT,
+                    domainPure: true,
+                    classifiedDependencies: { NODE_STANDARD: ["node:http"] },
+                }),
+            ],
+            { language: "TYPESCRIPT" },
+        );
+        expect(violationsOf(httpClient)[0].kind).toBe("ADAPTER_DEPENDENCY");
     });
 
     it("reports INWARD_RULE for Domain to Application even when the target is pure", () => {
@@ -545,20 +558,68 @@ describe("external dependency rules", () => {
         }
     });
 
-    it("skips purity-only Domain, TypeScript projects and adapters", () => {
-        const sdkImport = { EXTERNAL_UNKNOWN: ["com.stripe.Stripe"] };
-        expect(externalOf({ ...DOMAIN_UNIT, roleSource: "PURITY", classifiedDependencies: sdkImport })).toEqual([]);
-        expect(externalOf({ ...ADAPTER_UNIT, classifiedDependencies: sdkImport })).toEqual([]);
-        expect(
-            externalOf(
-                { ...DOMAIN_UNIT, classifiedDependencies: { NODE_FRAMEWORK: ["@nestjs/common"] } },
-                "TYPESCRIPT",
-            ),
-        ).toEqual([]);
-        // The language decides, not only the lack of matching prefixes
-        const domainWithSdk = { ...DOMAIN_UNIT, classifiedDependencies: sdkImport };
-        expect(externalOf(domainWithSdk, "TYPESCRIPT")).toEqual([]);
-        expect(externalOf(domainWithSdk, "JAVA")).toHaveLength(1);
+    it("skips purity-only Domain and adapters, and applies language-matched rules for TypeScript and Java", () => {
+        const javaSdkImport = { EXTERNAL_UNKNOWN: ["com.stripe.Stripe"] };
+        expect(externalOf({ ...DOMAIN_UNIT, roleSource: "PURITY", classifiedDependencies: javaSdkImport })).toEqual([]);
+        expect(externalOf({ ...ADAPTER_UNIT, classifiedDependencies: javaSdkImport })).toEqual([]);
+
+        // Java prefixes do not trigger in TypeScript projects, while Node framework/SDK prefixes do.
+        expect(externalOf({ ...DOMAIN_UNIT, classifiedDependencies: javaSdkImport }, "TYPESCRIPT")).toEqual([]);
+        expect(externalOf({ ...DOMAIN_UNIT, classifiedDependencies: javaSdkImport }, "JAVA")).toHaveLength(1);
+
+        const tsDomainNest = externalOf(
+            { ...DOMAIN_UNIT, classifiedDependencies: { NODE_FRAMEWORK: ["@nestjs/common"] } },
+            "TYPESCRIPT",
+        );
+        expect(tsDomainNest).toHaveLength(1);
+        expect(tsDomainNest[0]).toMatchObject({
+            ruleId: "HEX_DOMAIN_USES_FRAMEWORK",
+            severity: "HIGH",
+            dependsOn: { name: "@nestjs/common", packageName: "@nestjs/common", zone: "External" },
+        });
+
+        const tsAppSdk = externalOf(
+            { ...APPLICATION_UNIT, classifiedDependencies: { EXTERNAL_KNOWN: ["stripe", "kafkajs"] } },
+            "TYPESCRIPT",
+        );
+        expect(tsAppSdk).toHaveLength(1);
+        expect(tsAppSdk[0]).toMatchObject({
+            ruleId: "HEX_APPLICATION_USES_SDK",
+            severity: "HIGH",
+        });
+
+        const jsPortPersistence = externalOf(
+            {
+                ...DOMAIN_UNIT,
+                name: "OrderPort",
+                hexagonalRole: "OUTBOUND_PORT",
+                roleSource: "PORT_RULE",
+                roleEvidence: "Port",
+                classifiedDependencies: { EXTERNAL_KNOWN: ["typeorm/repository"] },
+            },
+            "JAVASCRIPT",
+        );
+        expect(jsPortPersistence).toHaveLength(1);
+        expect(jsPortPersistence[0]).toMatchObject({
+            ruleId: "HEX_PORT_EXPOSES_FRAMEWORK",
+            dependsOn: { name: "repository", packageName: "typeorm" },
+        });
+    });
+
+    it("flags org.mongodb persistence imports in Java Domain and Application", () => {
+        const domainMongo = externalOf(
+            { ...DOMAIN_UNIT, classifiedDependencies: { EXTERNAL_KNOWN: ["org.mongodb.client.MongoClient"] } },
+            "JAVA",
+        );
+        expect(domainMongo).toHaveLength(1);
+        expect(domainMongo[0].ruleId).toBe("HEX_DOMAIN_USES_FRAMEWORK");
+
+        const appMongo = externalOf(
+            { ...APPLICATION_UNIT, classifiedDependencies: { EXTERNAL_KNOWN: ["org.mongodb.client.MongoCollection"] } },
+            "JAVA",
+        );
+        expect(appMongo).toHaveLength(1);
+        expect(appMongo[0].ruleId).toBe("HEX_APPLICATION_USES_WEB_OR_PERSISTENCE");
     });
 
     it("opens legacy analyses without role reasons or classified dependencies", () => {

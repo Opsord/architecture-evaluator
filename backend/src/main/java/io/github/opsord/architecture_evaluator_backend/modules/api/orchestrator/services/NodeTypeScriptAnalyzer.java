@@ -65,7 +65,16 @@ public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
 
     @Override
     public ProjectAnalysisInstance analyze(DetectedProject detectedProject) throws IOException {
+        return analyze(detectedProject, AnalysisProgressListener.NOOP);
+    }
+
+    @Override
+    public ProjectAnalysisInstance analyze(
+            DetectedProject detectedProject,
+            AnalysisProgressListener progressListener) throws IOException {
+        AnalysisProgressListener listener = progressListener != null ? progressListener : AnalysisProgressListener.NOOP;
         File projectRoot = detectedProject.projectRoot();
+        listener.onProgress("ANALYZING", 15, "Extracting TypeScript/JavaScript AST...");
         TsExtractionResult extraction = invokeExtractor(projectRoot);
 
         List<FileInstance> files = extraction.getFiles() != null ? extraction.getFiles() : List.of();
@@ -73,11 +82,13 @@ public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
             throw new IOException("No TypeScript/JavaScript source files found in the project");
         }
 
+        listener.onProgress("ANALYZING", 70, "Analyzing extracted modules...");
         Optional<PackageJsonFileInstance> packageJson = Optional.ofNullable(extraction.getPackageJson());
         List<ProcessedClassInstance> processedClasses = files.stream()
                 .flatMap(fi -> fileAnalysisService.analyseNodeFileInstance(fi, packageJson).stream())
                 .toList();
 
+        listener.onProgress("ANALYZING", 90, "Refining hexagonal graph...");
         architecturalSignalsService.refineSignalsWithProjectGraph(processedClasses);
 
         ProjectAnalysisInstance instance = ProjectAnalysisOrganizer.organize(processedClasses);
@@ -137,7 +148,7 @@ public class NodeTypeScriptAnalyzer implements LanguageAnalyzer {
             return objectMapper.readValue(stdoutBytes, TsExtractionResult.class);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Node/TS extractor was interrupted", e);
+            throw new AnalysisCancelledException();
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {

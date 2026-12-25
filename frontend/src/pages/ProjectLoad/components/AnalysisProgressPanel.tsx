@@ -1,7 +1,7 @@
 import React from 'react'
 import { FiCheck, FiLoader, FiX } from 'react-icons/fi'
-import { SOURCE_STEPS } from '../../../context/AnalysisContext'
-import type { AnalysisPhase, AnalysisSourceType } from '../../../context/AnalysisContext'
+import { SOURCE_STEPS } from '../../../context/analysisSteps'
+import type { AnalysisPhase, AnalysisSourceType } from '../../../context/analysisSteps'
 
 interface AnalysisProgressPanelProps {
     source: AnalysisSourceType
