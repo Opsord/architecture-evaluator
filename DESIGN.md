@@ -17,29 +17,29 @@ colors:
   pure-white: "#ffffff"
 typography:
   display:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontFamily: "'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "2.25rem"
-    fontWeight: 800
+    fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "-0.025em"
   eyebrow:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     fontSize: "0.6875rem"
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "0.16em"
   title:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontFamily: "'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 700
     lineHeight: 1.3
   body:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+    fontFamily: "'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.6
   mono-metric:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     fontSize: "0.75rem"
     fontWeight: 600
 rounded:
@@ -68,20 +68,23 @@ ArchEv is an engineering workbench for Spring Boot architecture — not a market
 ## Colors
 
 ### Ink & Surfaces
-- **Trench Ink (`swamp-950`, `#051c1f`):** Primary headings, primary action buttons, active navigation pills, and high-contrast tabular values.
-- **Deep Slate (`swamp-700` / `swamp-800`):** Secondary copy, labels, and inactive navigation text.
-- **Blueprint Grid (`rgba(23, 132, 138, 0.065)`):** `32px × 32px` subtle drafting grid over a light aqua backdrop (`#f3fefc` / `#f1fcfb`).
-- **Translucent Drafting Surface (`bg-white/80` to `bg-white/92` + `backdrop-blur-md`):** Tabular panels, floating 3D HUD controls, drawers, and dropdowns framed by `1px` `border-swamp-200/80` or `border-bright-turquoise-200/90`.
+- **Trench Ink (`swamp-950`, `#051c1f`):** Primary headings, primary action buttons, active navigation pills, and high-contrast tabular values in Light Blueprint; inverted as the primary backdrop canvas (`#041619` / `#051c1f`) in Dark Blueprint.
+- **Deep Slate (`swamp-700` / `swamp-800`):** Secondary copy, labels, and inactive navigation text (paired with `swamp-200`/`swamp-300` in Dark Blueprint).
+- **Blueprint Grid (`--blueprint-grid-color`):** `32px × 32px` subtle drafting grid (`rgba(23, 132, 138, 0.065)` over `#f1fcfb` in Light; `rgba(6, 222, 186, 0.08)` over `#041619` in Dark).
+- **Translucent Drafting Surface (`bg-white/80` / `dark:bg-swamp-900/75` + `backdrop-blur-md`):** Tabular panels, floating 3D HUD controls, drawers, and dropdowns framed by `1px` `border-swamp-200/80` / `dark:border-swamp-800`.
+- **Dark Blueprint Theme (`ThemeContext.tsx`):** `Light` / `Dark` / `Auto (System)` selector in `Sidebar.tsx`, persisted in `localStorage` (`archev.theme`) with a zero-FOUC inline script in `index.html` and full WebGL lighting, grid, edge, and `CanvasTexture` adaptation via `getSceneTheme(isDark)`.
 
 ### Surgical Accents
 - **Electric Turquoise (`bright-turquoise-400`/`500`, `#06deba` / `#05c2a3`):** Corner registration ticks around the `archev-icon.svg` emblem, active workspace left bars, active switches, focus rings, and icon highlights inside `swamp-950` pills.
 - **Abyssal Teal (`primary-dark`, `#17848a`):** Monospace eyebrows, interactive hover ink, and secondary links.
-- **Semantic Status Only:** Emerald (`Pure Domain`, `Low CC`), Yellow/Orange/Red (`Medium`/`High`/`Very High CC`, `Hexagonal Violations`, RFC 7807 error alerts).
+- **Semantic Status & 3D Encoding (`frontend/src/config/visualTokens.ts`):**
+  - **Cyclomatic Complexity:** Emerald (`#10b981`, `0–10`), Amber (`#f59e0b`, `11–20`), Orange (`#f97316`, `21–40`), Rose (`#e11d48`, `41+`).
+  - **Selection & Dependency Tracing (kept distinct from CC):** Electric Turquoise (`#06deba`, Selected), Sky (`#0ea5e9`, Outgoing dependency), Violet (`#8b5cf6`, Incoming dependent), Rose (`#e11d48`, Architectural violation).
 
 ## Typography
 
-- **Headings & Body:** Native system sans-serif with tight tracking (`tracking-tight`) on display titles (`font-extrabold text-swamp-950`).
-- **Monospace Eyebrows & Telemetry (`font-mono`):** Used for section eyebrows (`ARCHEV // TELEMETRY REPORT`), numbered guide sections (`01`, `02`), class counts, and all metric columns (`tabular-nums`).
+- **Headings & Body (`IBM Plex Sans`, self-hosted via `@fontsource/ibm-plex-sans`):** Offline-ready technical sans-serif with tight tracking (`tracking-tight`) on display titles (`font-extrabold text-swamp-950`) and shared across 3D `CanvasTexture` floor/ring/district labels.
+- **Monospace Eyebrows & Telemetry (`IBM Plex Mono`, self-hosted via `@fontsource/ibm-plex-mono`):** Used for section eyebrows (`ARCHEV // TELEMETRY REPORT`), numbered guide sections (`01`, `02`), class counts, and all metric columns (`tabular-nums`).
 
 ## Layout & Navigation
 

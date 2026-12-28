@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Line, Html } from "@react-three/drei";
 import { Vector3, CatmullRomCurve3, ConeGeometry, Quaternion } from "three";
+import { SELECTION_COLORS, getSceneTheme } from "../../../../../config/visualTokens.ts";
 
 const BASE_LINE_WIDTH = 2;
 const DENSE_BASE_LINE_WIDTH = 1;
@@ -9,19 +10,16 @@ const DENSE_VIOLATION_LINE_WIDTH = 2;
 const CONNECTED_LINE_WIDTH = 4.5;
 const HOVER_LINE_WIDTH = 6;
 
-const COLOR_DEFAULT = "#17474a";
-const COLOR_CONNECTED = "#39c6c8";
-const COLOR_HOVERED = "#20a8ac";
-const COLOR_VIOLATION = "#e53935";
-const COLOR_VIOLATION_HOVERED = "#ff1744";
-const OPACITY_DEFAULT = 0.14;
-const OPACITY_DENSE_DEFAULT = 0.05;
+const COLOR_CONNECTED = SELECTION_COLORS.edgeConnected;
+const COLOR_HOVERED = SELECTION_COLORS.edgeHovered;
+const COLOR_VIOLATION = SELECTION_COLORS.violation;
+const COLOR_VIOLATION_HOVERED = SELECTION_COLORS.violationHovered;
 const OPACITY_VIOLATION = 0.78;
 const OPACITY_DENSE_VIOLATION = 0.58;
 const OPACITY_ACTIVE = 1;
 
-const COLOR_INCOMING = "#ffb347";
-const COLOR_OUTGOING = "#6ecb63";
+const COLOR_INCOMING = SELECTION_COLORS.incoming;
+const COLOR_OUTGOING = SELECTION_COLORS.outgoing;
 
 const CURVE_POINTS = 32;
 const SAG_FACTOR = 0.15;
@@ -51,6 +49,7 @@ interface DependencyLineProps {
     dense?: boolean;
     bidirectional?: boolean;
     arcDirection?: "front" | "up" | "layered";
+    isDark?: boolean;
 }
 
 const DependencyLine: React.FC<DependencyLineProps> = ({
@@ -69,8 +68,10 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
     dense = false,
     bidirectional = false,
     arcDirection = "up",
+    isDark = false,
 }) => {
     const lineKey = `${source}->${target}`;
+    const sceneTheme = getSceneTheme(isDark);
 
     const { curvePoints, tooltipPosition, arrowPosition, arrowQuaternion } = useMemo(() => {
         const fromVec = new Vector3(...from);
@@ -139,7 +140,7 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
                     ? COLOR_OUTGOING
                     : isConnected
                         ? COLOR_CONNECTED
-                        : COLOR_DEFAULT;
+                        : sceneTheme.edgeDefault;
     const opacity =
         isHovered || isConnected
             ? OPACITY_ACTIVE
@@ -148,8 +149,8 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
                     ? OPACITY_DENSE_VIOLATION
                     : OPACITY_VIOLATION
                 : dense
-                    ? OPACITY_DENSE_DEFAULT
-                    : OPACITY_DEFAULT;
+                    ? sceneTheme.edgeDenseOpacity
+                    : sceneTheme.edgeDefaultOpacity;
     const width = isHovered
         ? HOVER_LINE_WIDTH
         : isConnected
@@ -196,14 +197,14 @@ const DependencyLine: React.FC<DependencyLineProps> = ({
                     <div
                         style={{
                             pointerEvents: "none",
-                            background: isViolation ? "#fef2f2" : "white",
-                            color: isViolation ? "#b91c1c" : "#17474a",
-                            border: isViolation ? "1px solid #fecaca" : "none",
+                            background: isViolation ? sceneTheme.violationTooltipBg : sceneTheme.tooltipBg,
+                            color: isViolation ? sceneTheme.violationTooltipText : sceneTheme.tooltipText,
+                            border: isViolation ? sceneTheme.violationTooltipBorder : sceneTheme.tooltipBorder,
                             padding: "2px 8px",
                             borderRadius: "4px",
                             fontSize: "0.8rem",
                             fontWeight: isViolation ? 600 : 400,
-                            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                            boxShadow: "0 2px 8px rgba(0,0,0,0.22)",
                             whiteSpace: "nowrap",
                         }}
                     >

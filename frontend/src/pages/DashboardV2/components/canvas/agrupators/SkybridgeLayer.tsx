@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Html } from "@react-three/drei";
 import { CatmullRomCurve3, ConeGeometry, Quaternion, TubeGeometry, Vector3 } from "three";
 import type { DependencyEdge } from "../layouts/types.ts";
+import { SELECTION_COLORS, getSceneTheme } from "../../../../../config/visualTokens.ts";
 
 export interface SkybridgeEdge extends DependencyEdge {
     direction: "incoming" | "outgoing" | "other";
@@ -10,11 +11,12 @@ export interface SkybridgeEdge extends DependencyEdge {
 
 interface SkybridgeLayerProps {
     edges: SkybridgeEdge[];
+    isDark?: boolean;
 }
 
-const COLOR_OUTGOING = "#22c55e";
-const COLOR_INCOMING = "#f59e0b";
-const COLOR_HOVERED = "#06deba";
+const COLOR_OUTGOING = SELECTION_COLORS.outgoing;
+const COLOR_INCOMING = SELECTION_COLORS.incoming;
+const COLOR_HOVERED = SELECTION_COLORS.edgeHovered;
 const UP_AXIS = new Vector3(0, 1, 0);
 const SHARED_CHEVRON_GEOMETRY = new ConeGeometry(0.28, 0.72, 6);
 const noopRaycast = () => {};
@@ -22,10 +24,12 @@ const noopRaycast = () => {};
 interface SingleSkybridgeProps {
     edge: SkybridgeEdge;
     isHovered: boolean;
+    isDark: boolean;
     onHover: (key: string | null) => void;
 }
 
-const SingleSkybridge: React.FC<SingleSkybridgeProps> = React.memo(({ edge, isHovered, onHover }) => {
+const SingleSkybridge: React.FC<SingleSkybridgeProps> = React.memo(({ edge, isHovered, isDark, onHover }) => {
+    const sceneTheme = getSceneTheme(isDark);
     const { tubeGeometry, chevrons, tooltipPos } = useMemo(() => {
         const fromVec = new Vector3(...edge.from);
         const toVec = new Vector3(...edge.to);
@@ -121,13 +125,14 @@ const SingleSkybridge: React.FC<SingleSkybridgeProps> = React.memo(({ edge, isHo
                     <div
                         style={{
                             pointerEvents: "none",
-                            background: "white",
-                            color: "#051c1f",
+                            background: sceneTheme.tooltipBg,
+                            color: sceneTheme.tooltipText,
+                            border: sceneTheme.tooltipBorder,
                             padding: "2px 8px",
                             borderRadius: "6px",
                             fontSize: "0.78rem",
                             fontWeight: 500,
-                            boxShadow: "0 2px 10px rgba(0,0,0,0.16)",
+                            boxShadow: "0 2px 10px rgba(0,0,0,0.22)",
                             whiteSpace: "nowrap",
                         }}
                     >
@@ -139,7 +144,7 @@ const SingleSkybridge: React.FC<SingleSkybridgeProps> = React.memo(({ edge, isHo
     );
 });
 
-const SkybridgeLayer: React.FC<SkybridgeLayerProps> = ({ edges }) => {
+const SkybridgeLayer: React.FC<SkybridgeLayerProps> = ({ edges, isDark = false }) => {
     const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
     useEffect(() => {
@@ -157,6 +162,7 @@ const SkybridgeLayer: React.FC<SkybridgeLayerProps> = ({ edges }) => {
                     key={edge.key}
                     edge={edge}
                     isHovered={hoveredKey === edge.key}
+                    isDark={isDark}
                     onHover={setHoveredKey}
                 />
             ))}

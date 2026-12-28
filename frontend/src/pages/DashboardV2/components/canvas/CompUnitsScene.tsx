@@ -32,6 +32,8 @@ import type {
 import type { GitMetadataDTO } from "../../../../types/GitMetadata.ts";
 import type { ProjectAnalysisDTO } from "../../../../types/ProjectAnalysisInstance.ts";
 import type { ProcessedClassInstance } from "../../../../types/ProcessedClassInstance.ts";
+import { useTheme } from "../../../../context/ThemeContext.tsx";
+import { getSceneTheme } from "../../../../config/visualTokens.ts";
 
 const EMPTY_MODULES: ModuleOption[] = [];
 
@@ -134,6 +136,16 @@ const ContextRestoreInvalidator: React.FC = React.memo(() => {
     return null;
 });
 
+const ThemeInvalidator: React.FC<{ isDark: boolean }> = React.memo(({ isDark }) => {
+    const invalidate = useThree((state) => state.invalidate);
+
+    useEffect(() => {
+        invalidate();
+    }, [isDark, invalidate]);
+
+    return null;
+});
+
 export interface SearchableClassItem {
     id: string;
     name: string;
@@ -195,6 +207,10 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
     cameraResetNonce,
     onSceneMetaChange,
 }) => {
+    const { resolvedTheme } = useTheme();
+    const isDark = resolvedTheme === "dark";
+    const sceneTheme = useMemo(() => getSceneTheme(isDark), [isDark]);
+
     const [hoveredDistrict, setHoveredDistrict] = useState<DistrictPlatformSpec | null>(null);
     const [hoveredFloor, setHoveredFloor] = useState<LayerFloorSpec | null>(null);
     const [hoveredRing, setHoveredRing] = useState<ConcentricRingSpec | null>(null);
@@ -489,7 +505,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
         <div
             className={`relative w-full h-full min-h-0 ${
                 isDraggingCanvas ? "cursor-grabbing" : "cursor-grab"
-            } bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)]`}
+            } bg-[radial-gradient(ellipse_at_top,_rgba(180,249,237,0.38)_0%,_rgba(243,254,252,0.88)_45%,_rgba(241,252,251,0.96)_100%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(6,222,186,0.14)_0%,_rgba(7,31,35,0.96)_45%,_rgba(4,22,25,1)_100%)] transition-colors duration-200`}
             onPointerDown={() => setIsDraggingCanvas(true)}
             onPointerUp={() => setIsDraggingCanvas(false)}
             onPointerCancel={() => setIsDraggingCanvas(false)}
@@ -517,23 +533,25 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                 }}
             >
                 {/* Soft 3-point architectural blueprint lighting (no heavy shadow maps) */}
-                <hemisphereLight args={["#e6fffc", "#94a3b8", 0.72]} />
-                <directionalLight position={[18, 32, 22]} intensity={0.95} color="#ffffff" />
-                <directionalLight position={[-20, 14, -18]} intensity={0.38} color="#cff8f5" />
+                <hemisphereLight args={[sceneTheme.hemiSky, sceneTheme.hemiGround, sceneTheme.hemiIntensity]} />
+                <directionalLight position={[18, 32, 22]} intensity={sceneTheme.keyLightIntensity} color="#ffffff" />
+                <directionalLight position={[-20, 14, -18]} intensity={sceneTheme.fillLightIntensity} color={sceneTheme.fillLightColor} />
 
                 <ContextRestoreInvalidator />
+                <ThemeInvalidator isDark={isDark} />
                 <CameraFitter
                     bounds={bounds}
                     cameraPreset={cameraPreset}
                     fitKey={`${projectVersionRef.current}-${layoutMode}-${selectedModule ?? "all"}-${cameraResetNonce}`}
                 />
 
-                <BlueprintGrid bounds={bounds} />
+                <BlueprintGrid bounds={bounds} isDark={isDark} />
 
                 {floors.map((floor) => (
                     <LayerFloor
                         key={floor.id}
                         floor={floor}
+                        isDark={isDark}
                         isHovered={hoveredFloor?.id === floor.id || hoveredHudLayerKey === floor.id}
                         onHoverStart={handleFloorHoverStart}
                         onHoverEnd={handleFloorHoverEnd}
@@ -544,6 +562,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     <DistrictPlatform
                         key={platform.id}
                         platform={platform}
+                        isDark={isDark}
                         isHovered={hoveredDistrict?.id === platform.id}
                         onHoverStart={handleDistrictHoverStart}
                         onHoverEnd={handleDistrictHoverEnd}
@@ -555,6 +574,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                         roads={districtRoads}
                         hoveredRoadId={hoveredRoad?.id ?? null}
                         dimmed={selectedCube !== null}
+                        isDark={isDark}
                         onHoverStart={handleRoadHoverStart}
                         onHoverEnd={handleRoadHoverEnd}
                     />
@@ -564,6 +584,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     <ConcentricRing
                         key={`ring-${ring.ringIndex}`}
                         ring={ring}
+                        isDark={isDark}
                         isHovered={
                             hoveredRing?.ringIndex === ring.ringIndex ||
                             hoveredHudLayerKey === `ring-${ring.ringIndex}`
@@ -573,7 +594,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     />
                 ))}
 
-                {sectors.length > 0 && <RadialSectors sectors={sectors} rings={rings} />}
+                {sectors.length > 0 && <RadialSectors sectors={sectors} rings={rings} isDark={isDark} />}
 
                 {cubesByRow.map((rowCubes, idx) => (
                     <CompUnitRow
@@ -581,6 +602,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                         cubes={rowCubes}
                         onSelectCube={onSelectCube}
                         vibrationEnabled={vibrationEnabled}
+                        isDark={isDark}
                     />
                 ))}
 
@@ -592,6 +614,7 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
                     lineVisibility={lineVisibility}
                     arcDirection={layoutMode === "layers" ? "layered" : "up"}
                     useSkybridges={layoutMode === "codeCity"}
+                    isDark={isDark}
                 />
 
                 <CameraControls cameraPreset={cameraPreset} />
@@ -599,18 +622,18 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
             {contextLost && (
                 <div
                     role="alert"
-                    className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm p-6 text-center"
+                    className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/90 dark:bg-swamp-950/92 backdrop-blur-sm p-6 text-center"
                 >
-                    <p className="text-base font-semibold text-swamp-900 mb-2">
+                    <p className="text-base font-semibold text-swamp-900 dark:text-swamp-50 mb-2">
                         WebGL rendering context was lost.
                     </p>
-                    <p className="text-sm text-swamp-700 mb-4">
+                    <p className="text-sm text-swamp-700 dark:text-swamp-200 mb-4">
                         Waiting for the browser to restore the graphics context, or reload the page.
                     </p>
                     <button
                         type="button"
                         onClick={() => window.location.reload()}
-                        className="px-4 py-2 rounded-lg bg-gradient-to-r from-primary to-bright-turquoise-500 text-white text-sm font-medium hover:brightness-105 transition-all cursor-pointer"
+                        className="px-4 py-2 rounded-xl bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 text-sm font-semibold shadow-xs hover:bg-primary-dark dark:hover:bg-bright-turquoise-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
                     >
                         Reload page
                     </button>
@@ -619,10 +642,10 @@ const CompUnitsScene: React.FC<CompUnitsSceneProps> = ({
             {hoverPill && (
                 <div
                     aria-live="polite"
-                    className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[85%] truncate rounded-full bg-white/90 backdrop-blur-md px-3.5 py-1.5 text-xs text-swamp-900 shadow-md border border-bright-turquoise-200/90 flex items-center gap-1.5"
+                    className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[85%] truncate rounded-full bg-white/90 dark:bg-swamp-950/92 backdrop-blur-md px-3.5 py-1.5 text-xs text-swamp-900 dark:text-swamp-100 shadow-md border border-bright-turquoise-200/90 dark:border-swamp-700 flex items-center gap-1.5"
                 >
-                    <span className="font-semibold text-primary-dark">{hoverPill.title}</span>
-                    <span className="text-swamp-600">{hoverPill.subtitle}</span>
+                    <span className="font-semibold text-primary-dark dark:text-bright-turquoise-400">{hoverPill.title}</span>
+                    <span className="text-swamp-600 dark:text-swamp-300">{hoverPill.subtitle}</span>
                 </div>
             )}
         </div>

@@ -13,12 +13,14 @@ interface CubeRowProps {
     cubes: FlaggedCube[];
     onSelectCube: (id: string) => void;
     vibrationEnabled: boolean;
+    isDark?: boolean;
 }
 
 const CompUnitRow: React.FC<CubeRowProps> = ({
     cubes,
     onSelectCube,
     vibrationEnabled,
+    isDark = false,
 }) => (
     <>
         {cubes.map((cube) => (
@@ -35,6 +37,7 @@ const CompUnitRow: React.FC<CubeRowProps> = ({
                 isDependency={cube.isDependency}
                 isDependent={cube.isDependent}
                 dimmed={cube.dimmed}
+                isDark={isDark}
             />
         ))}
     </>

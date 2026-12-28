@@ -165,8 +165,11 @@ const DashboardV2: React.FC = () => {
         if (isLoadingInitialData) {
             return (
                 <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                    <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl px-8 py-6 text-swamp-900 font-medium">
-                        Loading project…
+                    <div className="bg-white/85 dark:bg-swamp-900/80 backdrop-blur-md border border-swamp-200 dark:border-swamp-800 rounded-2xl shadow-sm px-8 py-6 text-center space-y-2">
+                        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary-dark dark:text-bright-turquoise-400">
+                            ArchEv // 3D Viewport
+                        </div>
+                        <p className="text-swamp-950 dark:text-swamp-50 font-semibold text-sm">Loading project…</p>
                     </div>
                 </div>
             );
@@ -175,12 +178,15 @@ const DashboardV2: React.FC = () => {
         if (initialDataError) {
             return (
                 <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                    <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
-                        <p className="text-swamp-900 text-sm leading-relaxed">{initialDataError}</p>
+                    <div className="bg-white/85 dark:bg-swamp-900/80 backdrop-blur-md border border-swamp-200 dark:border-swamp-800 rounded-2xl shadow-sm p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
+                        <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary-dark dark:text-bright-turquoise-400">
+                            ArchEv // 3D Viewport
+                        </div>
+                        <p className="text-swamp-900 dark:text-swamp-200 text-sm leading-relaxed">{initialDataError}</p>
                         <button
                             type="button"
                             onClick={retryLoadInitialData}
-                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-semibold shadow-md cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                            className="px-5 py-2.5 rounded-xl bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 font-semibold text-sm shadow-xs cursor-pointer transition-colors hover:bg-primary-dark dark:hover:bg-bright-turquoise-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-swamp-950"
                         >
                             Retry
                         </button>
@@ -191,15 +197,18 @@ const DashboardV2: React.FC = () => {
 
         return (
             <div className="flex flex-1 items-center justify-center min-h-[60vh] px-4">
-                <div className="bg-white/90 backdrop-blur border border-bright-turquoise-200 rounded-2xl shadow-xl p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
-                    <p className="text-swamp-900 font-medium">No project loaded yet.</p>
-                    <p className="text-swamp-700 text-sm">
+                <div className="bg-white/85 dark:bg-swamp-900/80 backdrop-blur-md border border-swamp-200 dark:border-swamp-800 rounded-2xl shadow-sm p-8 max-w-md w-full flex flex-col items-center gap-4 text-center">
+                    <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary-dark dark:text-bright-turquoise-400">
+                        ArchEv // 3D Viewport
+                    </div>
+                    <p className="text-swamp-950 dark:text-swamp-50 font-bold text-base">No project loaded yet.</p>
+                    <p className="text-swamp-700 dark:text-swamp-200 text-sm">
                         Upload a Spring Boot archive or enter a GitHub repository URL to inspect its 3D architecture.
                     </p>
                     <button
                         type="button"
                         onClick={() => setCurrentPage("load")}
-                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-bright-turquoise-400 text-white font-semibold shadow-md cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                        className="px-5 py-2.5 rounded-xl bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 font-semibold text-sm shadow-xs cursor-pointer transition-colors hover:bg-primary-dark dark:hover:bg-bright-turquoise-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-swamp-950"
                     >
                         Analyze a Project
                     </button>
@@ -306,11 +315,11 @@ const DashboardV2: React.FC = () => {
                             }
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow-md border backdrop-blur-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                                 activeBottomPanel === "legend"
-                                    ? "bg-swamp-950 text-white border-swamp-950"
-                                    : "bg-white/85 text-swamp-900 border-bright-turquoise-200/90 hover:border-bright-turquoise-400 hover:bg-white/95"
+                                    ? "bg-swamp-950 text-white border-swamp-950 dark:bg-bright-turquoise-400 dark:text-swamp-950 dark:border-bright-turquoise-400"
+                                    : "bg-white/85 dark:bg-swamp-950/88 text-swamp-900 dark:text-swamp-100 border-bright-turquoise-200/90 dark:border-swamp-700/90 hover:border-bright-turquoise-400 hover:bg-white/95 dark:hover:bg-swamp-900"
                             }`}
                         >
-                            <FiMap className={`w-3.5 h-3.5 ${activeBottomPanel === "legend" ? "text-bright-turquoise-300" : ""}`} aria-hidden={true} />
+                            <FiMap className={`w-3.5 h-3.5 ${activeBottomPanel === "legend" ? "text-bright-turquoise-300 dark:text-swamp-950" : "dark:text-bright-turquoise-400"}`} aria-hidden={true} />
                             Legend
                         </button>
 
@@ -324,8 +333,8 @@ const DashboardV2: React.FC = () => {
                             }
                             className={`inline-flex items-center justify-center w-8 h-8 rounded-full shadow-md border backdrop-blur-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                                 activeBottomPanel === "tips"
-                                    ? "bg-swamp-950 text-bright-turquoise-300 border-swamp-950"
-                                    : "bg-white/85 text-swamp-800 border-bright-turquoise-200/90 hover:border-bright-turquoise-400 hover:bg-white/95"
+                                    ? "bg-swamp-950 text-bright-turquoise-300 border-swamp-950 dark:bg-bright-turquoise-400 dark:text-swamp-950 dark:border-bright-turquoise-400"
+                                    : "bg-white/85 dark:bg-swamp-950/88 text-swamp-800 dark:text-swamp-100 border-bright-turquoise-200/90 dark:border-swamp-700/90 hover:border-bright-turquoise-400 hover:bg-white/95 dark:hover:bg-swamp-900"
                             }`}
                         >
                             <FiHelpCircle className="w-4 h-4" aria-hidden={true} />

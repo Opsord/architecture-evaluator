@@ -10,9 +10,12 @@ import {
     Shape,
 } from "three";
 import type { ConcentricRingSpec } from "../layouts/types.ts";
+import { CANVAS_FONT_SANS, getSceneTheme } from "../../../../../config/visualTokens.ts";
+import { useFontsReady } from "../../../../../hooks/useFontsReady.ts";
 
 export interface ConcentricRingProps {
     ring: ConcentricRingSpec;
+    isDark?: boolean;
     isHovered?: boolean;
     onHoverStart?: (ring: ConcentricRingSpec) => void;
     onHoverEnd?: (ringIndex: number) => void;
@@ -59,6 +62,8 @@ function createRingLabelTexture(
     shortLabel: string,
     classCount: number,
     color: string,
+    plateBg: string,
+    plateText: string,
 ): RingLabelData | null {
     if (typeof document === "undefined") {
         return null;
@@ -74,14 +79,14 @@ function createRingLabelTexture(
     }
 
     const text = `${orderLabel} ${shortLabel.toUpperCase()} · ${classCount}`;
-    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 32px ${CANVAS_FONT_SANS}`;
     const measuredW = Math.ceil(ctx.measureText(text).width);
     const widthPx = Math.max(180, Math.min(560, measuredW + 64));
     canvas.width = widthPx;
 
     ctx.clearRect(0, 0, widthPx, heightPx);
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+    ctx.fillStyle = plateBg;
     ctx.strokeStyle = color;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -94,10 +99,10 @@ function createRingLabelTexture(
     ctx.arc(28, heightPx / 2, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 32px ${CANVAS_FONT_SANS}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = "#051c1f";
+    ctx.fillStyle = plateText;
     ctx.fillText(text, 48, heightPx / 2);
 
     const texture = new CanvasTexture(canvas);
@@ -109,10 +114,12 @@ function createRingLabelTexture(
 
 const ConcentricRing: React.FC<ConcentricRingProps> = ({
     ring,
+    isDark = false,
     isHovered = false,
     onHoverStart,
     onHoverEnd,
 }) => {
+    const sceneTheme = getSceneTheme(isDark);
     const {
         ringIndex,
         innerRadius,
@@ -153,18 +160,28 @@ const ConcentricRing: React.FC<ConcentricRingProps> = ({
 
     const surfaceColor = useMemo(() => {
         const c = new Color(color);
-        return c.lerp(new Color("#ffffff"), 0.72).getStyle();
-    }, [color]);
+        return c
+            .lerp(new Color(sceneTheme.ringSurfaceBlendTarget), sceneTheme.ringSurfaceBlendFactor)
+            .getStyle();
+    }, [color, sceneTheme.ringSurfaceBlendFactor, sceneTheme.ringSurfaceBlendTarget]);
 
     const [labelData, setLabelData] = useState<RingLabelData | null>(null);
+    const fontRevision = useFontsReady();
 
     useEffect(() => {
-        const created = createRingLabelTexture(orderLabel, shortLabel, classCount, color);
+        const created = createRingLabelTexture(
+            orderLabel,
+            shortLabel,
+            classCount,
+            color,
+            sceneTheme.plateBg,
+            sceneTheme.plateText,
+        );
         setLabelData(created);
         return () => {
             created?.texture.dispose();
         };
-    }, [orderLabel, shortLabel, classCount, color]);
+    }, [orderLabel, shortLabel, classCount, color, sceneTheme.plateBg, sceneTheme.plateText, fontRevision]);
 
     // Front flat edge of the flat-top hexagon sits at z = outerRadius * cos(30deg)
     const frontEdgeZ = outerRadius * HEX_APOTHEM_RATIO;

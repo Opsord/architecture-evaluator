@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T16:39:00-03:00",
+  "generatedAt": "2026-12-27T18:00:00-03:00",
   "title": "Design System: ArchEv",
   "extensions": {
     "colorMeta": {
@@ -90,122 +90,106 @@
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Hero page title on Home." },
-      "headline": { "displayName": "Headline", "purpose": "Brand wordmark, inspected class names, and form legends." },
-      "title": { "displayName": "Title", "purpose": "Card headings and primary CTA button labels." },
-      "body": { "displayName": "Body", "purpose": "Descriptions, navigation links, inputs, and metric values." },
-      "label": { "displayName": "Label", "purpose": "3D HUD group labels, metric headers, and uppercase role pills." }
+      "display": { "displayName": "Display (IBM Plex Sans)", "purpose": "Page titles on Home, Projects, Metrics, Guide, and About." },
+      "eyebrow": { "displayName": "Eyebrow (IBM Plex Mono)", "purpose": "Uppercase cartographic section eyebrows (ARCHEV // ...)." },
+      "title": { "displayName": "Title (IBM Plex Sans)", "purpose": "Panel headers, inspected class names, and primary actions." },
+      "body": { "displayName": "Body (IBM Plex Sans)", "purpose": "Descriptions, navigation links, inputs, and table rows." },
+      "mono-metric": { "displayName": "Mono Metric (IBM Plex Mono)", "purpose": "Tabular telemetry strips, class counts, CC/LCOM/Instability values, and 3D HUD badges." }
     },
     "shadows": [
-      { "name": "hud-float", "value": "0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06)", "purpose": "Compact floating control bars over the 3D canvas." },
-      { "name": "chrome-lift", "value": "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)", "purpose": "Top navbar and primary CTA buttons at rest." },
-      { "name": "glass-ambient", "value": "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)", "purpose": "Translucent glass content cards." },
-      { "name": "hero-bloom", "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)", "purpose": "Elevated hover state for primary CTAs and hero panels." }
+      { "name": "panel-quiet", "value": "0 1px 2px rgba(5, 28, 31, 0.06)", "purpose": "Hairline drafting panels and unified telemetry strips." },
+      { "name": "hud-float", "value": "0 10px 15px -3px rgba(5, 28, 31, 0.10), 0 4px 6px -4px rgba(5, 28, 31, 0.08)", "purpose": "Floating 3D HUD controls and popovers over the WebGL canvas." },
+      { "name": "drawer-float", "value": "0 20px 25px -5px rgba(5, 28, 31, 0.14), 0 8px 10px -6px rgba(5, 28, 31, 0.08)", "purpose": "Class inspector drawer and Ctrl+K command modal." }
     ],
     "motion": [
-      { "name": "fade-in", "value": "0.3s ease-out", "purpose": "Subtle vertical entrance for newly revealed content." },
-      { "name": "cta-hover", "value": "200ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Scale and shadow lift on primary gradient buttons." }
+      { "name": "fade-in", "value": "0.3s ease-out", "purpose": "Subtle vertical entrance for newly revealed panels and drawers." },
+      { "name": "ui-transition", "value": "150ms ease", "purpose": "Crisp color and border state feedback on buttons, rows, and tabs." }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
       { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
       { "name": "xl", "value": "1280px" }
     ]
   },
   "components": [
     {
-      "name": "Primary Gradient CTA",
+      "name": "Primary Trench-Ink CTA",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "High-emphasis entry action on Home and ProjectLoad forms.",
-      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z\"/></svg>Try Live Demo</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 16px 24px; font-size: 1.25rem; font-weight: 700; color: #ffffff; background: linear-gradient(to right, var(--color-primary, #20a8ac), var(--color-bright-turquoise-400, #06deba)); border: none; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; } .ds-btn-primary:hover { transform: scale(1.03); box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); } .ds-btn-primary:active { transform: scale(1); } .ds-btn-primary:focus-visible { outline: 2px solid #20a8ac; outline-offset: 2px; }"
+      "description": "Primary action button anchored in trench-ink with surgical turquoise icon accent.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Open 3D Scene</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; font-family: 'IBM Plex Sans', sans-serif; font-size: 0.875rem; font-weight: 600; color: #ffffff; background: #051c1f; border: none; border-radius: 12px; box-shadow: 0 1px 2px rgba(5,28,31,0.08); cursor: pointer; transition: background-color 0.15s ease; } .ds-btn-primary:hover { background: #17848a; } .ds-btn-primary:focus-visible { outline: 2px solid #05c2a3; outline-offset: 2px; }"
     },
     {
-      "name": "Secondary Outlined Button",
+      "name": "Secondary Hairline Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Lower-emphasis alternative action such as Run Locally.",
-      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Run Locally</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px 24px; font-size: 1rem; font-weight: 600; color: var(--color-primary, #20a8ac); background: #ffffff; border: 1px solid rgba(32, 168, 172, 0.4); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); cursor: pointer; transition: background-color 0.2s ease; } .ds-btn-secondary:hover { background: var(--color-bright-turquoise-50, #f3fefc); } .ds-btn-secondary:focus-visible { outline: 2px solid #20a8ac; outline-offset: 2px; }"
+      "description": "Secondary action framed with a 1px hairline border over the blueprint canvas.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">New Analysis</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; font-family: 'IBM Plex Sans', sans-serif; font-size: 0.875rem; font-weight: 600; color: #17474a; background: rgba(255,255,255,0.9); border: 1px solid #a0efeb; border-radius: 12px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; } .ds-btn-secondary:hover { border-color: #06deba; background: #f3fefc; }"
     },
     {
       "name": "3D HUD Segmented Control",
       "kind": "custom",
       "refersTo": "button-segment-active",
-      "description": "Compact floating mode switcher anchored over the 3D WebGL canvas.",
-      "html": "<div class=\"ds-hud-group\" role=\"group\" aria-label=\"3D layout mode\"><span class=\"ds-hud-label\">View</span><button type=\"button\" class=\"ds-hud-btn ds-hud-btn-active\" aria-pressed=\"true\">Layers</button><button type=\"button\" class=\"ds-hud-btn\" aria-pressed=\"false\">Hexagonal</button><button type=\"button\" class=\"ds-hud-btn\" aria-pressed=\"false\">Code City</button></div>",
-      "css": ".ds-hud-group { display: inline-flex; align-items: center; gap: 4px; padding: 4px; background: rgba(255,255,255,0.95); border: 1px solid rgba(160, 239, 235, 0.8); border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); } .ds-hud-label { padding: 0 6px; font-size: 11px; font-weight: 500; color: #6b7280; user-select: none; } .ds-hud-btn { padding: 4px 10px; font-size: 12px; font-weight: 500; color: var(--color-swamp-900, #17474a); background: transparent; border: none; border-radius: 6px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; } .ds-hud-btn:hover { background: var(--color-swamp-100, #cff8f5); } .ds-hud-btn-active, .ds-hud-btn-active:hover { background: var(--color-swamp-600, #17848a); color: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.08); } .ds-hud-btn:focus-visible { outline: 2px solid #20a8ac; outline-offset: 1px; }"
+      "description": "Compact floating pill dock anchored at top-center of the 3D WebGL canvas.",
+      "html": "<div class=\"ds-hud-group\" role=\"group\" aria-label=\"3D layout mode\"><button type=\"button\" class=\"ds-hud-btn ds-hud-btn-active\" aria-pressed=\"true\">Layers</button><button type=\"button\" class=\"ds-hud-btn\" aria-pressed=\"false\">Hexagonal</button><button type=\"button\" class=\"ds-hud-btn\" aria-pressed=\"false\">Code City</button></div>",
+      "css": ".ds-hud-group { display: inline-flex; align-items: center; gap: 2px; padding: 6px; background: rgba(255,255,255,0.88); backdrop-filter: blur(12px); border: 1px solid rgba(118,243,223,0.9); border-radius: 9999px; box-shadow: 0 10px 15px -3px rgba(5,28,31,0.1); } .ds-hud-btn { padding: 4px 12px; font-size: 12px; font-weight: 600; color: #175358; background: transparent; border: none; border-radius: 9999px; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; } .ds-hud-btn:hover { background: #f3fefc; color: #051c1f; } .ds-hud-btn-active, .ds-hud-btn-active:hover { background: #051c1f; color: #ffffff; }"
     },
     {
-      "name": "Glass Info Card",
+      "name": "Unified Telemetry Strip",
       "kind": "card",
-      "refersTo": "card-glass",
-      "description": "Frosted-glass content container used on Home and ProjectLoad.",
-      "html": "<div class=\"ds-glass-card\"><h3 class=\"ds-glass-title\">Automatic Architecture Evaluation</h3><p class=\"ds-glass-body\">Analyze your Spring Boot Java projects with maintainability metrics and interactive 3D visualizations.</p></div>",
-      "css": ".ds-glass-card { padding: 32px; background: linear-gradient(to bottom right, rgba(255,255,255,0.78), rgba(243,244,246,0.72)); backdrop-filter: blur(16px); border: 1px solid var(--color-gray-border, #a0efeb); border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); transition: box-shadow 0.3s ease; } .ds-glass-card:hover { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.18); } .ds-glass-title { margin: 0 0 12px 0; font-size: 1.25rem; font-weight: 600; color: var(--color-gray-dark, #175358); } .ds-glass-body { margin: 0; font-size: 1rem; line-height: 1.625; color: #175358; }"
+      "refersTo": "telemetry-strip",
+      "description": "Horizontal hairline-divided summary strip replacing separate KPI boxes.",
+      "html": "<div class=\"ds-telemetry-strip\"><div><span class=\"ds-mono-eyebrow\">CLASSES / LOC</span><strong class=\"ds-mono-value\">42</strong></div><div><span class=\"ds-mono-eyebrow\">MAX CC</span><strong class=\"ds-mono-value\">18</strong></div></div>",
+      "css": ".ds-telemetry-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: rgba(255,255,255,0.8); backdrop-filter: blur(12px); border: 1px solid rgba(160,239,235,0.8); border-radius: 12px; } .ds-telemetry-strip > div { padding: 16px 20px; border-right: 1px solid rgba(160,239,235,0.8); } .ds-telemetry-strip > div:last-child { border-right: none; } .ds-mono-eyebrow { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: #17848a; } .ds-mono-value { font-family: 'IBM Plex Mono', monospace; font-size: 1.5rem; font-weight: 700; color: #051c1f; font-variant-numeric: tabular-nums; }"
     },
     {
-      "name": "Repository URL Input",
-      "kind": "input",
-      "refersTo": "input-field",
-      "description": "Standard form field for GitHub URL ingestion.",
-      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-repo\">GitHub repository URL</label><input id=\"ds-repo\" type=\"text\" class=\"ds-input\" placeholder=\"https://github.com/owner/repository\" /></div>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 8px; } .ds-field-label { font-size: 1.125rem; font-weight: 600; color: var(--color-primary, #20a8ac); } .ds-input { width: 100%; padding: 12px 16px; font-size: 1rem; color: var(--color-swamp-900, #17474a); background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; transition: border-color 0.15s ease, box-shadow 0.15s ease; } .ds-input:focus-visible { outline: none; border-color: var(--color-primary, #20a8ac); box-shadow: 0 0 0 3px rgba(32, 168, 172, 0.2); }"
-    },
-    {
-      "name": "Architectural Metadata Chip",
+      "name": "Dependency Direction Chip",
       "kind": "chip",
       "refersTo": "chip-badge",
-      "description": "Pill badge displaying Java file type or Hexagonal role in the 3D inspector.",
-      "html": "<div class=\"ds-chip-row\"><span class=\"ds-chip\">SERVICE</span><span class=\"ds-chip ds-chip-pure\">Pure Domain</span></div>",
-      "css": ".ds-chip-row { display: inline-flex; gap: 8px; align-items: center; } .ds-chip { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.025em; border-radius: 9999px; background: var(--color-swamp-100, #cff8f5); color: var(--color-swamp-800, #175358); border: 1px solid var(--color-swamp-200, #a0efeb); } .ds-chip-pure { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }"
-    },
-    {
-      "name": "Gradient Top Navbar",
-      "kind": "nav",
-      "refersTo": "button-primary",
-      "description": "Full-width top navigation bar with active bottom-border route indicator.",
-      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-brand\">ArchEv</span><div class=\"ds-nav-links\"><button type=\"button\" class=\"ds-nav-link ds-nav-link-active\">Home</button><button type=\"button\" class=\"ds-nav-link\">Instructions</button><button type=\"button\" class=\"ds-nav-link\">Dashboard</button></div></nav>",
-      "css": ".ds-nav { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: linear-gradient(to right, var(--color-primary, #20a8ac), var(--color-bright-turquoise-400, #06deba), var(--color-bright-turquoise-600, #04a68b)); border-radius: 10px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); } .ds-nav-brand { font-size: 1.5rem; font-weight: 700; color: #ffffff; letter-spacing: 0.025em; } .ds-nav-links { display: flex; gap: 20px; } .ds-nav-link { background: transparent; border: none; padding: 2px 0; font-size: 0.95rem; font-weight: 500; color: rgba(255,255,255,0.8); cursor: pointer; transition: color 0.15s ease; } .ds-nav-link:hover, .ds-nav-link-active { color: #ffffff; } .ds-nav-link-active { border-bottom: 2px solid #ffffff; }"
+      "description": "Color-separated chips in the 3D inspector matching Sky (outgoing) and Violet (incoming) edges.",
+      "html": "<div class=\"ds-chip-row\"><span class=\"ds-chip-outgoing\">OrderRepository</span><span class=\"ds-chip-incoming\">OrderController</span></div>",
+      "css": ".ds-chip-row { display: inline-flex; gap: 6px; align-items: center; } .ds-chip-outgoing { padding: 2px 8px; font-size: 12px; font-weight: 500; border-radius: 9999px; background: #f0f9ff; color: #0c4a6e; border: 1px solid #bae6fd; } .ds-chip-incoming { padding: 2px 8px; font-size: 12px; font-weight: 500; border-radius: 9999px; background: #f5f3ff; color: #4c1d95; border: 1px solid #ddd6fe; }"
     }
   ],
   "narrative": {
-    "northStar": "The Glass Cartographer",
-    "overview": "ArchEv's interface is built like a set of luminous, translucent glass instruments suspended over a deep turquoise ocean. Rather than competing with the 3D WebGL architectural map, the chrome and cards float cleanly above a diagonal aqua-to-deep-teal backdrop, using frosted glass surfaces, crisp hairline borders, and ambient shadows to establish spatial hierarchy.\n\nThe system balances two registers: tactile, expressive gradients on primary entry actions (Home, ProjectLoad) that invite both engineers and students to drop in a repository without friction, paired with compact, high-precision floating controls inside DashboardV2 where every pixel serves the 3D scene.",
+    "northStar": "The Cartographic Instrument",
+    "overview": "ArchEv is a precision architectural drafting workbench for Java, Spring Boot, and TypeScript codebases. Every screen rests on a continuous 32px aqua-tinted blueprint grid with high-contrast trench-ink typography (IBM Plex Sans & IBM Plex Mono), 1px hairline divisions, and surgical electric-turquoise accents reserved strictly for registration ticks, active indicators, and focus states.",
     "keyCharacteristics": [
-      "Monochromatic teal-and-turquoise palette (swamp and bright-turquoise ramps) that keeps the UI cohesive while reserving high-contrast semantic hues for 3D architectural layers and dependency states.",
-      "Layered frosted-glass surfaces (backdrop-blur) over a full-viewport diagonal gradient canvas.",
-      "Expressive gradient CTAs with subtle hover lift on entry flows; crisp, compact segmented controls inside the 3D viewport.",
-      "System sans-serif typography with clear weight jumps and zero webfont overhead."
+      "Continuous 32px x 32px architectural blueprint grid across 2D pages and WebGL 3D scenes.",
+      "Trench-ink (#051c1f) primary actions and active navigation pills with electric-turquoise (#06deba) accents—zero loud multi-stop gradients.",
+      "Self-hosted IBM Plex Sans and IBM Plex Mono typography synchronized between 2D views and 3D CanvasTexture labels.",
+      "Calibrated 3D complexity scale (Emerald/Amber/Orange/Rose) completely separated from selection (Turquoise) and dependency tracing (Sky outgoing / Violet incoming)."
     ],
     "rules": [
       {
         "name": "The Aquatic Neutral Rule",
-        "body": "Neutrals in ArchEv are teal-tinted (swamp-50 through swamp-950), not pure neutral gray. Reserve standard red/sky/emerald tints strictly for semantic status (RFC 7807 error alerts, Hexagonal role badges, Pure Domain indicators).",
+        "body": "Neutrals in ArchEv are teal-tinted (swamp-50 through swamp-950), never cold generic slate. Reserve semantic hues strictly for complexity, dependency direction, violations, and RFC 7807 error banners.",
         "section": "colors"
       },
       {
-        "name": "The Gradient Reserve Rule",
-        "body": "Linear teal-to-turquoise gradients belong exclusively to structural chrome (navbar, footer) and primary call-to-action buttons. Content cards and 3D HUD panels stay calm, translucent white.",
+        "name": "The Surgical Turquoise Rule",
+        "body": "Primary buttons and active pills anchor in solid trench-ink (#051c1f) with bright-turquoise icon highlights. Avoid multi-stop button gradients, blurred background orbs, and pulsing status badges.",
         "section": "colors"
       },
       {
-        "name": "The Frosted Hierarchy Rule",
-        "body": "Opacity scales with information density: decorative/entry cards use 70%–90% white with blur, the 3D inspector uses 30% white with medium blur to keep the scene perceptible, and small interactive HUD controls use 95% white for instant scanability.",
-        "section": "elevation"
+        "name": "The Semantic Separation Rule",
+        "body": "Cyclomatic complexity (Emerald/Amber/Orange/Rose) and dependency tracing (Sky outgoing / Violet incoming) never share hues, keeping 3D inspection unambiguous across all views.",
+        "section": "colors"
       }
     ],
     "dos": [
-      "Do use the swamp and bright-turquoise CSS custom properties from index.css as the single source of truth for UI chrome and surfaces.",
-      "Do keep 3D HUD overlays (LayoutModeSwitcher, module filters) compact, high-opacity (bg-white/95), and keyboard-accessible with focus-visible:ring-2 focus-visible:ring-swamp-500.",
-      "Do preserve archev-icon.svg and the ArchEv wordmark in the top navbar and InfoCard.",
-      "Do use inline role=\"alert\" banners for RFC 7807 ProblemDetail errors so users see actionable diagnostics without losing form state."
+      "Do source all 3D and 2D complexity/selection colors from frontend/src/config/visualTokens.ts.",
+      "Do use bg-swamp-950 text-white with bright-turquoise icon accents for primary CTAs and active controls.",
+      "Do use IBM Plex Mono with tabular-nums for eyebrows, telemetry strips, and metric columns.",
+      "Do keep 3D HUD overlays compact, translucent, and keyboard-accessible."
     ],
     "donts": [
-      "Don't apply heavy gradients or hover:scale-105 animations to compact 3D HUD controls or dense metric tables—reserve expressive scale/gradient motion for primary entry CTAs.",
-      "Don't introduce unrelated accent hues for general UI chrome; keep non-teal colors reserved for semantic badges, alerts, and 3D architectural encodings.",
-      "Don't mount Html labels inside the Three.js canvas when a CSS overlay (LayerLabelsOverlay) can render crisper typography without WebGL overhead."
+      "Don't add multi-stop gradients to primary buttons or progress bars.",
+      "Don't introduce cold slate/sky grays into 3D Code City platforms or desktop startup screens.",
+      "Don't add animate-pulse dots to static status badges."
     ]
   }
 }

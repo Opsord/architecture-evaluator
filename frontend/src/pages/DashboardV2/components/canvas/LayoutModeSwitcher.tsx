@@ -87,7 +87,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
     }, [optionsOpen]);
 
     return (
-        <div className="pointer-events-auto relative flex items-center gap-1 rounded-full bg-white/88 backdrop-blur-md p-1.5 shadow-lg border border-bright-turquoise-200/90">
+        <div className="pointer-events-auto relative flex items-center gap-1 rounded-full bg-white/88 dark:bg-swamp-950/88 backdrop-blur-md p-1.5 shadow-lg border border-bright-turquoise-200/90 dark:border-swamp-700/90">
             {/* Layout mode segmented pills */}
             <div role="group" aria-label="3D layout mode" className="flex items-center gap-0.5">
                 {LAYOUT_REGISTRY.map((option) => {
@@ -101,8 +101,8 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                             onClick={() => onChange(option.id)}
                             className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                                 isActive
-                                    ? "bg-swamp-950 text-white shadow-xs"
-                                    : "text-swamp-800 hover:bg-bright-turquoise-50 hover:text-swamp-950"
+                                    ? "bg-swamp-950 text-white shadow-xs dark:bg-bright-turquoise-400 dark:text-swamp-950"
+                                    : "text-swamp-800 dark:text-swamp-200 hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900 hover:text-swamp-950 dark:hover:text-white"
                             }`}
                         >
                             {option.label}
@@ -111,7 +111,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                 })}
             </div>
 
-            <span aria-hidden="true" className="h-4 w-px bg-bright-turquoise-200/80 mx-0.5" />
+            <span aria-hidden="true" className="h-4 w-px bg-bright-turquoise-200/80 dark:bg-swamp-700 mx-0.5" />
 
             {/* Display options popover trigger */}
             <div ref={popoverRef} className="relative">
@@ -123,16 +123,16 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                     onClick={() => setOptionsOpen((prev) => !prev)}
                     className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                         optionsOpen
-                            ? "bg-bright-turquoise-100 text-swamp-950"
-                            : "text-swamp-800 hover:bg-bright-turquoise-50"
+                            ? "bg-bright-turquoise-100 dark:bg-bright-turquoise-950 text-swamp-950 dark:text-bright-turquoise-200"
+                            : "text-swamp-800 dark:text-swamp-200 hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900"
                     }`}
                 >
-                    <FiSliders className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
+                    <FiSliders className="w-3.5 h-3.5 text-primary-dark dark:text-bright-turquoise-400" aria-hidden={true} />
                     <span className="hidden sm:inline">Display</span>
                     {hasCustomDisplayOptions && (
                         <span
                             aria-hidden="true"
-                            className="w-1.5 h-1.5 rounded-full bg-bright-turquoise-500"
+                            className="w-1.5 h-1.5 rounded-full bg-bright-turquoise-500 dark:bg-bright-turquoise-400"
                         />
                     )}
                 </button>
@@ -141,17 +141,17 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                     <div
                         role="dialog"
                         aria-label="Scene display options"
-                        className="absolute right-0 top-full mt-2.5 w-72 rounded-2xl bg-white/95 backdrop-blur-lg p-3.5 shadow-xl border border-bright-turquoise-200/90 space-y-3.5 z-30"
+                        className="absolute right-0 top-full mt-2.5 w-72 rounded-2xl bg-white/95 dark:bg-swamp-950/95 backdrop-blur-lg p-3.5 shadow-xl border border-bright-turquoise-200/90 dark:border-swamp-700 space-y-3.5 z-30"
                     >
                         {/* Dependency lines */}
                         <div>
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-swamp-700 mb-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-swamp-700 dark:text-swamp-300 mb-1.5">
                                 Dependency Lines
                             </div>
                             <div
                                 role="group"
                                 aria-label="Dependency lines visibility"
-                                className="grid grid-cols-2 gap-1 bg-swamp-50/80 p-1 rounded-xl border border-swamp-100"
+                                className="grid grid-cols-2 gap-1 bg-swamp-50/80 dark:bg-swamp-900/80 p-1 rounded-xl border border-swamp-100 dark:border-swamp-800"
                             >
                                 {visibleLineOptions.map((option) => {
                                     const isActive = lineVisibility === option.value;
@@ -164,8 +164,8 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                                             onClick={() => onLineVisibilityChange(option.value)}
                                             className={`px-2 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                                                 isActive
-                                                    ? "bg-primary-dark text-white shadow-xs"
-                                                    : "text-swamp-800 hover:bg-white"
+                                                    ? "bg-primary-dark dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 shadow-xs"
+                                                    : "text-swamp-800 dark:text-swamp-200 hover:bg-white dark:hover:bg-swamp-800"
                                             }`}
                                         >
                                             {option.label}
@@ -176,12 +176,12 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                         </div>
 
                         {/* Vibration toggle */}
-                        <div className="flex items-center justify-between pt-1 border-t border-swamp-100">
+                        <div className="flex items-center justify-between pt-1 border-t border-swamp-100 dark:border-swamp-800">
                             <div>
-                                <div className="text-xs font-semibold text-swamp-900">
+                                <div className="text-xs font-semibold text-swamp-900 dark:text-swamp-50">
                                     Instability Vibration
                                 </div>
-                                <div className="text-[11px] text-swamp-600">
+                                <div className="text-[11px] text-swamp-600 dark:text-swamp-400">
                                     Animate unstable classes
                                 </div>
                             </div>
@@ -198,11 +198,11 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                                 />
                                 <div
                                     className={`w-9 h-5 rounded-full transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-bright-turquoise-500 peer-focus-visible:ring-offset-2 ${
-                                        vibrationEnabled ? "bg-bright-turquoise-500" : "bg-swamp-200"
+                                        vibrationEnabled ? "bg-bright-turquoise-500 dark:bg-bright-turquoise-400" : "bg-swamp-200 dark:bg-swamp-700"
                                     }`}
                                 />
                                 <div
-                                    className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full shadow-xs transition-transform duration-200 ${
+                                    className={`absolute left-0.5 top-0.5 bg-white dark:bg-swamp-950 w-4 h-4 rounded-full shadow-xs transition-transform duration-200 ${
                                         vibrationEnabled ? "translate-x-4" : ""
                                     }`}
                                 />
@@ -211,10 +211,10 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
 
                         {/* Module filter */}
                         {showModuleFilter && (
-                            <div className="pt-2 border-t border-swamp-100">
+                            <div className="pt-2 border-t border-swamp-100 dark:border-swamp-800">
                                 <label
                                     htmlFor="scene-module-filter"
-                                    className="block text-[11px] font-semibold uppercase tracking-wider text-swamp-700 mb-1.5"
+                                    className="block text-[11px] font-semibold uppercase tracking-wider text-swamp-700 dark:text-swamp-300 mb-1.5"
                                 >
                                     Module Filter
                                 </label>
@@ -223,7 +223,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                                     aria-label="Filter 3D view by module"
                                     value={selectedModule ?? ""}
                                     onChange={(e) => onSelectedModuleChange(e.target.value || null)}
-                                    className="w-full rounded-xl border border-bright-turquoise-200 bg-white px-2.5 py-1.5 text-xs font-medium text-swamp-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 cursor-pointer"
+                                    className="w-full rounded-xl border border-bright-turquoise-200 dark:border-swamp-700 bg-white dark:bg-swamp-900 px-2.5 py-1.5 text-xs font-medium text-swamp-900 dark:text-swamp-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 cursor-pointer"
                                 >
                                     <option value="">All modules ({availableModules.length})</option>
                                     {availableModules.map((mod) => (
@@ -238,7 +238,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                 )}
             </div>
 
-            <span aria-hidden="true" className="h-4 w-px bg-bright-turquoise-200/80 mx-0.5" />
+            <span aria-hidden="true" className="h-4 w-px bg-bright-turquoise-200/80 dark:bg-swamp-700 mx-0.5" />
 
             {/* Quick Search (Ctrl+K) */}
             <button
@@ -246,10 +246,10 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                 onClick={onOpenSearch}
                 title="Search classes (Ctrl+K)"
                 aria-label="Search classes"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-swamp-800 hover:bg-bright-turquoise-50 hover:text-swamp-950 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-swamp-800 dark:text-swamp-200 hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900 hover:text-swamp-950 dark:hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
             >
-                <FiSearch className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
-                <kbd className="hidden md:inline-block text-[10px] font-semibold text-swamp-600 bg-swamp-50 border border-swamp-200/80 rounded px-1 py-0.2">
+                <FiSearch className="w-3.5 h-3.5 text-primary-dark dark:text-bright-turquoise-400" aria-hidden={true} />
+                <kbd className="hidden md:inline-block text-[10px] font-semibold text-swamp-600 dark:text-swamp-300 bg-swamp-50 dark:bg-swamp-900 border border-swamp-200/80 dark:border-swamp-700 rounded px-1 py-0.2">
                     Ctrl K
                 </kbd>
             </button>
@@ -260,7 +260,7 @@ const LayoutModeSwitcher: React.FC<LayoutModeSwitcherProps> = ({
                 onClick={onResetCamera}
                 title="Reset camera view"
                 aria-label="Reset camera view"
-                className="inline-flex items-center justify-center w-7 h-7 rounded-full text-swamp-700 hover:bg-bright-turquoise-50 hover:text-primary-dark transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                className="inline-flex items-center justify-center w-7 h-7 rounded-full text-swamp-700 dark:text-swamp-200 hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900 hover:text-primary-dark dark:hover:text-bright-turquoise-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
             >
                 <FiRefreshCw className="w-3.5 h-3.5" aria-hidden={true} />
             </button>

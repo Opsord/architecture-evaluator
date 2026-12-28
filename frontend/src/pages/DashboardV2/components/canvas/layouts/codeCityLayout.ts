@@ -1,5 +1,6 @@
 import type { ProjectAnalysisDTO } from "../../../../../types/ProjectAnalysisInstance.ts";
 import type { ProcessedClassInstance } from "../../../../../types/ProcessedClassInstance.ts";
+import { SCENE_PALETTE } from "../../../../../config/visualTokens.ts";
 import type { CompUnitVisual } from "../CompUnitsScene.tsx";
 import type {
     DistrictPlatformSpec,
@@ -59,11 +60,7 @@ const PLATFORM_THICKNESS = 0.45;
 const MAX_PLATFORM_DEPTH = 3;
 const ROAD_Y = 0.04;
 
-const DISTRICT_COLORS = [
-    "#cbd5e1", // depth 0: top-level module
-    "#94a3b8", // depth 1: submodule
-    "#64748b", // depth 2: subpackage
-];
+const DISTRICT_COLORS = SCENE_PALETTE.codeCityDistricts;
 
 function getBuildingSize(unit: ProcessedClassInstance): [number, number, number] {
     const loc = Math.max(1, unit.classInstance?.linesOfCode ?? 1);
@@ -560,7 +557,7 @@ export function computeCodeCityLayout(
         depth: -1,
         position: [0, -PLATFORM_THICKNESS / 2, 0],
         size: sanitizeSizeTuple([measuredRoot.width, PLATFORM_THICKNESS, measuredRoot.depth]),
-        color: "#e2e8f0",
+        color: SCENE_PALETTE.codeCityBase,
     });
 
     emitMeasured(

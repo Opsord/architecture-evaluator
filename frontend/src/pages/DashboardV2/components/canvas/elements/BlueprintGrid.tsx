@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
 import type { SceneBounds } from "../layouts/types.ts";
+import { getSceneTheme } from "../../../../../config/visualTokens.ts";
 
 interface BlueprintGridProps {
     bounds: SceneBounds;
+    isDark?: boolean;
 }
 
 const MINOR_STEP = 4;
@@ -24,7 +26,8 @@ function buildGridGeometry(halfExtent: number, step: number, skipMajor: boolean)
     return geometry;
 }
 
-const BlueprintGrid: React.FC<BlueprintGridProps> = ({ bounds }) => {
+const BlueprintGrid: React.FC<BlueprintGridProps> = ({ bounds, isDark = false }) => {
+    const sceneTheme = getSceneTheme(isDark);
     const rawExtent = Math.max(48, Math.max(bounds.width, bounds.depth) * 1.15);
     const halfExtent = Math.ceil(rawExtent / MAJOR_STEP) * MAJOR_STEP;
     const gridY = bounds.minY - 0.55;
@@ -47,10 +50,20 @@ const BlueprintGrid: React.FC<BlueprintGridProps> = ({ bounds }) => {
     return (
         <group position={[bounds.centerX, gridY, bounds.centerZ]}>
             <lineSegments geometry={minorGeometry} raycast={noopRaycast} renderOrder={-5}>
-                <lineBasicMaterial color="#17848a" transparent={true} opacity={0.06} depthWrite={false} />
+                <lineBasicMaterial
+                    color={sceneTheme.gridColor}
+                    transparent={true}
+                    opacity={sceneTheme.gridMinorOpacity}
+                    depthWrite={false}
+                />
             </lineSegments>
             <lineSegments geometry={majorGeometry} raycast={noopRaycast} renderOrder={-4}>
-                <lineBasicMaterial color="#17848a" transparent={true} opacity={0.14} depthWrite={false} />
+                <lineBasicMaterial
+                    color={sceneTheme.gridColor}
+                    transparent={true}
+                    opacity={sceneTheme.gridMajorOpacity}
+                    depthWrite={false}
+                />
             </lineSegments>
         </group>
     );

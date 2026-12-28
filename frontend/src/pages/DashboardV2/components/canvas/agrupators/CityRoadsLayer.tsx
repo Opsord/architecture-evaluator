@@ -1,11 +1,13 @@
 import React, { useMemo } from "react";
 import { BoxGeometry } from "three";
 import type { DistrictRoadSpec } from "../layouts/types.ts";
+import { getSceneTheme } from "../../../../../config/visualTokens.ts";
 
 export interface CityRoadsLayerProps {
     roads: DistrictRoadSpec[];
     hoveredRoadId: string | null;
     dimmed?: boolean;
+    isDark?: boolean;
     onHoverStart: (road: DistrictRoadSpec) => void;
     onHoverEnd: (roadId: string) => void;
 }
@@ -46,12 +48,14 @@ const CityRoadMesh: React.FC<{
     road: DistrictRoadSpec;
     isHovered: boolean;
     dimmed: boolean;
+    isDark: boolean;
     onHoverStart: (road: DistrictRoadSpec) => void;
     onHoverEnd: (roadId: string) => void;
-}> = React.memo(({ road, isHovered, dimmed, onHoverStart, onHoverEnd }) => {
+}> = React.memo(({ road, isHovered, dimmed, isDark, onHoverStart, onHoverEnd }) => {
     const segments = useMemo(() => buildSegmentTransforms(road), [road]);
-    const roadColor = isHovered ? "#06deba" : "#175358";
-    const stripeColor = isHovered ? "#ffffff" : "#b4f9ed";
+    const sceneTheme = getSceneTheme(isDark);
+    const roadColor = isHovered ? "#06deba" : sceneTheme.roadColor;
+    const stripeColor = isHovered ? "#ffffff" : sceneTheme.roadStripe;
     const opacity = dimmed ? 0.22 : isHovered ? 0.96 : 0.78;
 
     return (
@@ -107,6 +111,7 @@ const CityRoadsLayer: React.FC<CityRoadsLayerProps> = ({
     roads,
     hoveredRoadId,
     dimmed = false,
+    isDark = false,
     onHoverStart,
     onHoverEnd,
 }) => {
@@ -122,6 +127,7 @@ const CityRoadsLayer: React.FC<CityRoadsLayerProps> = ({
                     road={road}
                     isHovered={hoveredRoadId === road.id}
                     dimmed={dimmed}
+                    isDark={isDark}
                     onHoverStart={onHoverStart}
                     onHoverEnd={onHoverEnd}
                 />

@@ -8,17 +8,18 @@ import {
     PlaneGeometry,
 } from "three";
 import type { ConcentricRingSpec, RadialSectorSpec } from "../layouts/types.ts";
+import { CANVAS_FONT_SANS, getSceneTheme } from "../../../../../config/visualTokens.ts";
+import { useFontsReady } from "../../../../../hooks/useFontsReady.ts";
 
 interface RadialSectorsProps {
     sectors: RadialSectorSpec[];
     rings?: ConcentricRingSpec[];
+    isDark?: boolean;
 }
 
 const HEX_APOTHEM_RATIO = Math.cos(Math.PI / 6);
 const WALL_HEIGHT_ABOVE_RING = 1.85;
 const WALL_BASE_EPSILON = 0.02;
-const WALL_SURFACE_COLOR = "#64748b";
-const WALL_EDGE_COLOR = "#475569";
 const UNIT_PLANE_GEOMETRY = new PlaneGeometry(1, 1);
 const noopRaycast = () => {};
 
@@ -75,7 +76,12 @@ interface SectorTextureData {
     aspect: number;
 }
 
-function createSectorLabelTexture(label: string, color: string): SectorTextureData | null {
+function createSectorLabelTexture(
+    label: string,
+    color: string,
+    plateBg: string,
+    plateText: string,
+): SectorTextureData | null {
     if (typeof document === "undefined") {
         return null;
     }
@@ -90,7 +96,7 @@ function createSectorLabelTexture(label: string, color: string): SectorTextureDa
         return null;
     }
 
-    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 32px ${CANVAS_FONT_SANS}`;
     const padX = 12;
     const maxTextWidth = maxWidthPx - padX * 2 - 64;
     let display = label;
@@ -112,7 +118,7 @@ function createSectorLabelTexture(label: string, color: string): SectorTextureDa
     const boxH = heightPx - padY * 2;
     const radius = 16;
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+    ctx.fillStyle = plateBg;
     ctx.strokeStyle = color;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -125,10 +131,10 @@ function createSectorLabelTexture(label: string, color: string): SectorTextureDa
     ctx.arc(padX + 26, heightPx / 2, 10, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = "700 32px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 32px ${CANVAS_FONT_SANS}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = "#0f172a";
+    ctx.fillStyle = plateText;
     ctx.fillText(display, padX + 48, heightPx / 2);
 
     const texture = new CanvasTexture(canvas);
@@ -138,17 +144,19 @@ function createSectorLabelTexture(label: string, color: string): SectorTextureDa
     return { texture, aspect: widthPx / heightPx };
 }
 
-const SectorLabelPlate: React.FC<{ sector: RadialSectorSpec }> = React.memo(({ sector }) => {
+const SectorLabelPlate: React.FC<{ sector: RadialSectorSpec; plateBg: string; plateText: string }> =
+    React.memo(({ sector, plateBg, plateText }) => {
     const labelText = `${sector.label} (${sector.classCount})`;
     const [textureData, setTextureData] = useState<SectorTextureData | null>(null);
+    const fontRevision = useFontsReady();
 
     useEffect(() => {
-        const created = createSectorLabelTexture(labelText, sector.color);
+        const created = createSectorLabelTexture(labelText, sector.color, plateBg, plateText);
         setTextureData(created);
         return () => {
             created?.texture.dispose();
         };
-    }, [labelText, sector.color]);
+    }, [labelText, sector.color, plateBg, plateText, fontRevision]);
 
     if (!textureData) {
         return null;
@@ -182,7 +190,12 @@ const SectorLabelPlate: React.FC<{ sector: RadialSectorSpec }> = React.memo(({ s
 
 const EMPTY_RINGS: ConcentricRingSpec[] = [];
 
-const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors, rings = EMPTY_RINGS }) => {
+const RadialSectors: React.FC<RadialSectorsProps> = ({
+    sectors,
+    rings = EMPTY_RINGS,
+    isDark = false,
+}) => {
+    const sceneTheme = getSceneTheme(isDark);
     const { wallGeometry, edgeGeometry } = useMemo(() => {
         const wallGeo = new BufferGeometry();
         const edgeGeo = new BufferGeometry();
@@ -278,7 +291,7 @@ const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors, rings = EMPTY_RI
         <group>
             <mesh geometry={wallGeometry} raycast={noopRaycast} renderOrder={-1}>
                 <meshBasicMaterial
-                    color={WALL_SURFACE_COLOR}
+                    color={sceneTheme.sectorWallSurface}
                     transparent={true}
                     opacity={0.18}
                     side={DoubleSide}
@@ -286,10 +299,15 @@ const RadialSectors: React.FC<RadialSectorsProps> = ({ sectors, rings = EMPTY_RI
                 />
             </mesh>
             <lineSegments geometry={edgeGeometry} raycast={noopRaycast} renderOrder={0}>
-                <lineBasicMaterial color={WALL_EDGE_COLOR} transparent={true} opacity={0.72} />
+                <lineBasicMaterial color={sceneTheme.sectorWallEdge} transparent={true} opacity={0.72} />
             </lineSegments>
             {sectors.map((sector) => (
-                <SectorLabelPlate key={sector.id} sector={sector} />
+                <SectorLabelPlate
+                    key={sector.id}
+                    sector={sector}
+                    plateBg={sceneTheme.plateBg}
+                    plateText={sceneTheme.plateText}
+                />
             ))}
         </group>
     );

@@ -16,9 +16,9 @@ import {
 import type { ViolationReport, ViolationSeverity } from "./layouts/index.ts";
 
 const SEVERITY_CHIP_CLASSES: Record<ViolationSeverity, string> = {
-    HIGH: "bg-red-100 text-red-800 border-red-200",
-    MEDIUM: "bg-orange-100 text-orange-800 border-orange-200",
-    LOW: "bg-yellow-100 text-yellow-800 border-yellow-200",
+    HIGH: "bg-red-100 dark:bg-rose-950/90 text-red-800 dark:text-rose-200 border-red-200 dark:border-rose-700/70",
+    MEDIUM: "bg-orange-100 dark:bg-orange-950/90 text-orange-800 dark:text-orange-200 border-orange-200 dark:border-orange-700/70",
+    LOW: "bg-yellow-100 dark:bg-amber-950/90 text-yellow-800 dark:text-amber-200 border-yellow-200 dark:border-amber-700/70",
 };
 
 export interface LayerLabelItem {
@@ -88,12 +88,12 @@ const ReportNotices: React.FC<{ report: ViolationReport }> = ({ report }) => {
     return (
         <>
             {unclassified > 0 && (
-                <div className="text-[11px] text-swamp-600 tabular-nums">
+                <div className="text-[11px] text-swamp-600 dark:text-swamp-300 tabular-nums">
                     {`${unclassified} unclassified class${unclassified === 1 ? "" : "es"}`}
                 </div>
             )}
             {report.legacyRoles && (
-                <div className="text-[11px] text-orange-800">
+                <div className="text-[11px] text-orange-800 dark:text-amber-300">
                     Roles come from an older analysis. Re-run the analysis to apply the current rules.
                 </div>
             )}
@@ -206,15 +206,15 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                         onClick={() =>
                             setOpenPanel((prev) => (prev === "layers" ? null : "layers"))
                         }
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white/85 backdrop-blur-md px-2.5 py-1 text-xs font-medium text-swamp-900 shadow-sm border border-bright-turquoise-200/80 hover:border-bright-turquoise-400 hover:bg-white/95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/85 dark:bg-swamp-950/88 backdrop-blur-md px-2.5 py-1 text-xs font-medium text-swamp-900 dark:text-swamp-100 shadow-sm border border-bright-turquoise-200/80 dark:border-swamp-700/90 hover:border-bright-turquoise-400 hover:bg-white/95 dark:hover:bg-swamp-900 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
                     >
-                        <FiLayers className="w-3.5 h-3.5 text-primary-dark" aria-hidden={true} />
+                        <FiLayers className="w-3.5 h-3.5 text-primary-dark dark:text-bright-turquoise-400" aria-hidden={true} />
                         <span>Layers</span>
-                        <span className="text-[11px] font-semibold text-bright-turquoise-800 bg-bright-turquoise-100/80 px-1.5 rounded-full tabular-nums">
+                        <span className="text-[11px] font-semibold text-bright-turquoise-800 dark:text-bright-turquoise-300 bg-bright-turquoise-100/80 dark:bg-bright-turquoise-950 px-1.5 rounded-full tabular-nums">
                             {items.length}
                         </span>
                         <FiChevronDown
-                            className={`w-3 h-3 text-swamp-600 transition-transform duration-150 ${
+                            className={`w-3 h-3 text-swamp-600 dark:text-swamp-300 transition-transform duration-150 ${
                                 layersExpanded ? "rotate-180" : ""
                             }`}
                             aria-hidden={true}
@@ -237,12 +237,12 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                             className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-sm border backdrop-blur-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 ${
                                 violationsExpanded
                                     ? "bg-red-600 text-white border-red-600"
-                                    : "bg-red-50/95 text-red-700 border-red-200 hover:border-red-400 hover:bg-red-100/90"
+                                    : "bg-red-50/95 dark:bg-rose-950/90 text-red-700 dark:text-rose-200 border-red-200 dark:border-rose-700/80 hover:border-red-400 hover:bg-red-100/90 dark:hover:bg-rose-900/90"
                             }`}
                         >
                             <FiAlertTriangle
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                    violationsExpanded ? "text-amber-200" : "text-red-600"
+                                    violationsExpanded ? "text-amber-200" : "text-red-600 dark:text-rose-400"
                                 }`}
                                 aria-hidden={true}
                             />
@@ -251,7 +251,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                             </span>
                             <FiChevronDown
                                 className={`w-3 h-3 transition-transform duration-150 ${
-                                    violationsExpanded ? "rotate-180 text-white" : "text-red-500"
+                                    violationsExpanded ? "rotate-180 text-white" : "text-red-500 dark:text-rose-400"
                                 }`}
                                 aria-hidden={true}
                             />
@@ -261,13 +261,13 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                             aria-live="polite"
                             className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-sm border backdrop-blur-md ${
                                 violationCount > 0
-                                    ? "bg-red-50/95 text-red-700 border-red-200"
-                                    : "bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                                    ? "bg-red-50/95 dark:bg-rose-950/90 text-red-700 dark:text-rose-200 border-red-200 dark:border-rose-700/80"
+                                    : "bg-emerald-50/95 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700/80"
                             }`}
                         >
                             {violationCount > 0 && (
                                 <FiAlertTriangle
-                                    className="w-3.5 h-3.5 text-red-600 shrink-0"
+                                    className="w-3.5 h-3.5 text-red-600 dark:text-rose-400 shrink-0"
                                     aria-hidden={true}
                                 />
                             )}
@@ -279,7 +279,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
             </div>
 
             {showStandaloneNotices && violationReport && (
-                <div className="max-w-[260px] rounded-lg bg-white/90 backdrop-blur-md px-2.5 py-1.5 shadow-sm border border-swamp-200/80 space-y-0.5">
+                <div className="max-w-[260px] rounded-lg bg-white/90 dark:bg-swamp-950/90 backdrop-blur-md px-2.5 py-1.5 shadow-sm border border-swamp-200/80 dark:border-swamp-700 space-y-0.5">
                     <ReportNotices report={violationReport} />
                 </div>
             )}
@@ -287,7 +287,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
             {layersExpanded && items.length > 0 && (
                 <ul
                     aria-label="Scene layers"
-                    className="w-[260px] max-h-[min(16rem,calc(100vh-12rem))] overflow-y-auto rounded-2xl bg-white/90 backdrop-blur-lg p-2 shadow-lg border border-bright-turquoise-200/90 space-y-1"
+                    className="w-[260px] max-h-[min(16rem,calc(100vh-12rem))] overflow-y-auto rounded-2xl bg-white/90 dark:bg-swamp-950/95 backdrop-blur-lg p-2 shadow-lg border border-bright-turquoise-200/90 dark:border-swamp-700 space-y-1"
                 >
                     {items.map((item) => {
                         const isItemHovered = Boolean(item.key && hoveredItemKey === item.key);
@@ -297,16 +297,16 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                 title={item.label}
                                 onMouseEnter={() => item.key && onItemHover?.(item.key)}
                                 onMouseLeave={() => item.key && onItemHover?.(null)}
-                                className={`flex items-center gap-2 text-swamp-900 text-xs px-2 py-1 rounded-lg transition-colors ${
+                                className={`flex items-center gap-2 text-swamp-900 dark:text-swamp-100 text-xs px-2 py-1 rounded-lg transition-colors ${
                                     isItemHovered
-                                        ? "bg-bright-turquoise-100/90 font-semibold"
-                                        : "bg-swamp-50/60"
+                                        ? "bg-bright-turquoise-100/90 dark:bg-bright-turquoise-950/80 font-semibold"
+                                        : "bg-swamp-50/60 dark:bg-swamp-900/70"
                                 } ${item.key ? "cursor-pointer" : ""}`}
                             >
                                 {item.color && (
                                     <span
                                         aria-hidden="true"
-                                        className="inline-block w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                                        className="inline-block w-2.5 h-2.5 rounded-full shrink-0 border border-black/15 dark:border-white/20"
                                         style={{ backgroundColor: item.color }}
                                     />
                                 )}
@@ -321,14 +321,14 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                 <div
                     role="region"
                     aria-label="Architectural violations"
-                    className="w-[340px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white/95 backdrop-blur-lg shadow-xl border border-red-200/90 overflow-hidden"
+                    className="w-[340px] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white/95 dark:bg-swamp-950/95 backdrop-blur-lg shadow-xl border border-red-200/90 dark:border-rose-800/80 overflow-hidden"
                 >
-                    <div className="px-3 py-2.5 border-b border-red-100 bg-red-50/50 space-y-2">
+                    <div className="px-3 py-2.5 border-b border-red-100 dark:border-rose-900/80 bg-red-50/50 dark:bg-rose-950/40 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs font-semibold text-red-900">
+                                <div className="flex items-center gap-1.5 text-xs font-semibold text-red-900 dark:text-rose-200">
                                     <FiAlertTriangle
-                                        className="w-3.5 h-3.5 text-red-600 shrink-0"
+                                        className="w-3.5 h-3.5 text-red-600 dark:text-rose-400 shrink-0"
                                         aria-hidden={true}
                                     />
                                     <span className="truncate">
@@ -337,14 +337,14 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                             : "Layer violations"}
                                     </span>
                                 </div>
-                                <div className="text-[11px] text-swamp-600 mt-0.5 tabular-nums">
+                                <div className="text-[11px] text-swamp-600 dark:text-swamp-300 mt-0.5 tabular-nums">
                                     {violationReport.totalViolations} violation
                                     {violationReport.totalViolations === 1 ? "" : "s"} across{" "}
                                     {violationReport.offenderCount} class
                                     {violationReport.offenderCount === 1 ? "" : "es"}
                                 </div>
                                 {violationReport.architecture === "hexagonal" && (
-                                    <div className="text-[11px] text-swamp-600 tabular-nums">
+                                    <div className="text-[11px] text-swamp-600 dark:text-swamp-300 tabular-nums">
                                         {`${violationReport.edgeViolationCount} between classes, ${violationReport.externalViolationCount} external`}
                                     </div>
                                 )}
@@ -362,7 +362,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                         ? "bg-emerald-600 text-white"
                                         : copyState === "failed"
                                           ? "bg-red-600 text-white"
-                                          : "bg-swamp-950 text-white hover:bg-swamp-800"
+                                          : "bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 hover:bg-swamp-800 dark:hover:bg-bright-turquoise-300"
                                 }`}
                             >
                                 {copyState === "copied" ? (
@@ -385,7 +385,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                 type="button"
                                 onClick={handleDownloadMarkdown}
                                 title="Download Markdown report (.md)"
-                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-swamp-800 border border-swamp-200 hover:border-swamp-400 hover:bg-swamp-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-swamp-900 text-swamp-800 dark:text-swamp-100 border border-swamp-200 dark:border-swamp-700 hover:border-swamp-400 hover:bg-swamp-50 dark:hover:bg-swamp-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                             >
                                 <FiDownload className="w-3 h-3 shrink-0" aria-hidden={true} />
                                 <span>.md</span>
@@ -395,7 +395,7 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                 type="button"
                                 onClick={handleDownloadJson}
                                 title="Download structured JSON report (.json)"
-                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white text-swamp-800 border border-swamp-200 hover:border-swamp-400 hover:bg-swamp-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-swamp-900 text-swamp-800 dark:text-swamp-100 border border-swamp-200 dark:border-swamp-700 hover:border-swamp-400 hover:bg-swamp-50 dark:hover:bg-swamp-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                             >
                                 <FiDownload className="w-3 h-3 shrink-0" aria-hidden={true} />
                                 <span>.json</span>
@@ -417,20 +417,20 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                         onClick={() => onSelectViolationClass?.(group.offender.id)}
                                         className={`w-full text-left rounded-xl p-2 border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 ${
                                             isSelected
-                                                ? "bg-red-50/90 border-red-300 shadow-xs"
-                                                : "bg-swamp-50/50 border-swamp-100 hover:bg-red-50/50 hover:border-red-200"
+                                                ? "bg-red-50/90 dark:bg-rose-950/70 border-red-300 dark:border-rose-600 shadow-xs"
+                                                : "bg-swamp-50/50 dark:bg-swamp-900/70 border-swamp-100 dark:border-swamp-800 hover:bg-red-50/50 dark:hover:bg-rose-950/40 hover:border-red-200 dark:hover:border-rose-800"
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="min-w-0 flex items-center gap-1.5">
-                                                <span className="text-xs font-semibold text-swamp-950 truncate">
+                                                <span className="text-xs font-semibold text-swamp-950 dark:text-swamp-50 truncate">
                                                     {group.offender.name}
                                                 </span>
-                                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-white/90 text-swamp-700 border border-swamp-200/80 shrink-0">
+                                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-swamp-950 text-swamp-700 dark:text-swamp-200 border border-swamp-200/80 dark:border-swamp-700 shrink-0">
                                                     {group.offender.zone}
                                                 </span>
                                             </div>
-                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 tabular-nums shrink-0">
+                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 dark:bg-rose-950 text-red-700 dark:text-rose-300 tabular-nums shrink-0">
                                                 {group.violations.length}
                                             </span>
                                         </div>
@@ -440,10 +440,10 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                                 <div
                                                     key={v.edgeKey}
                                                     title={`${v.ruleTitle} — ${v.dependsOn.qualifiedName}`}
-                                                    className="flex items-center gap-1 text-[11px] text-swamp-700 min-w-0"
+                                                    className="flex items-center gap-1 text-[11px] text-swamp-700 dark:text-swamp-300 min-w-0"
                                                 >
                                                     <FiArrowRight
-                                                        className="w-3 h-3 text-red-500 shrink-0"
+                                                        className="w-3 h-3 text-red-500 dark:text-rose-400 shrink-0"
                                                         aria-hidden={true}
                                                     />
                                                     <span
@@ -451,10 +451,10 @@ const LayerLabelsOverlay: React.FC<LayerLabelsOverlayProps> = ({
                                                     >
                                                         {v.severity}
                                                     </span>
-                                                    <span className="truncate font-medium text-swamp-800">
+                                                    <span className="truncate font-medium text-swamp-800 dark:text-swamp-100">
                                                         {v.dependsOn.name}
                                                     </span>
-                                                    <span className="text-[10px] text-red-700/90 shrink-0">
+                                                    <span className="text-[10px] text-red-700/90 dark:text-rose-300 shrink-0">
                                                         ({v.dependsOn.zone})
                                                     </span>
                                                 </div>

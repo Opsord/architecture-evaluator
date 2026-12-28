@@ -126,8 +126,8 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
                 }}
                 className={`relative inline-flex items-center justify-center w-9 h-9 rounded-xl transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 ${
                     hasUpdate
-                        ? 'bg-bright-turquoise-100 text-bright-turquoise-900 hover:bg-bright-turquoise-200 border border-bright-turquoise-300'
-                        : 'text-swamp-600 hover:text-swamp-950 hover:bg-bright-turquoise-50'
+                        ? 'bg-bright-turquoise-100 dark:bg-bright-turquoise-950 text-bright-turquoise-900 dark:text-bright-turquoise-200 hover:bg-bright-turquoise-200 dark:hover:bg-bright-turquoise-900 border border-bright-turquoise-300 dark:border-bright-turquoise-700'
+                        : 'text-swamp-600 dark:text-swamp-300 hover:text-swamp-950 dark:hover:text-white hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900'
                 }`}
             >
                 {hasUpdate ? (
@@ -149,17 +149,17 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
 
     if (phase === 'available' && update) {
         return (
-            <div className="w-full rounded-xl bg-bright-turquoise-50/90 border border-bright-turquoise-200 p-2.5 flex flex-col gap-2">
+            <div className="w-full rounded-xl bg-bright-turquoise-50/90 dark:bg-bright-turquoise-950/70 border border-bright-turquoise-200 dark:border-bright-turquoise-800 p-2.5 flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-swamp-950">Update available</span>
-                    <span className="font-mono text-[11px] text-bright-turquoise-800">
+                    <span className="font-semibold text-swamp-950 dark:text-swamp-50">Update available</span>
+                    <span className="font-mono text-[11px] text-bright-turquoise-800 dark:text-bright-turquoise-300">
                         v{update.version}
                     </span>
                 </div>
                 <button
                     type="button"
                     onClick={() => void handleInstall()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-swamp-950 text-white hover:bg-swamp-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 hover:bg-swamp-800 dark:hover:bg-bright-turquoise-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
                 >
                     <FiDownload className="w-3.5 h-3.5" aria-hidden={true} />
                     Install &amp; Restart
@@ -170,7 +170,7 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
 
     if (phase === 'downloading' || phase === 'restarting') {
         return (
-            <div className="w-full rounded-xl bg-swamp-50 border border-swamp-200 px-2.5 py-2 flex flex-col gap-1.5 text-xs text-swamp-800">
+            <div className="w-full rounded-xl bg-swamp-50 dark:bg-swamp-900 border border-swamp-200 dark:border-swamp-800 px-2.5 py-2 flex flex-col gap-1.5 text-xs text-swamp-800 dark:text-swamp-100">
                 <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">
                         {phase === 'restarting' ? 'Restarting...' : 'Downloading update...'}
@@ -180,9 +180,9 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
                     )}
                 </div>
                 {phase === 'downloading' && (
-                    <div className="w-full h-1.5 rounded-full bg-swamp-200 overflow-hidden">
+                    <div className="w-full h-1.5 rounded-full bg-swamp-200 dark:bg-swamp-800 overflow-hidden">
                         <div
-                            className="h-full bg-bright-turquoise-600 transition-all duration-150"
+                            className="h-full bg-bright-turquoise-600 dark:bg-bright-turquoise-400 transition-all duration-150"
                             style={{ width: `${progressPercent ?? 30}%` }}
                         />
                     </div>
@@ -197,11 +197,11 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
                 type="button"
                 disabled={phase === 'checking'}
                 onClick={() => void runCheck(false)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium text-swamp-700 hover:text-swamp-950 hover:bg-bright-turquoise-50 border border-transparent hover:border-bright-turquoise-200 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium text-swamp-700 dark:text-swamp-200 hover:text-swamp-950 dark:hover:text-white hover:bg-bright-turquoise-50 dark:hover:bg-swamp-900 border border-transparent hover:border-bright-turquoise-200 dark:hover:border-swamp-700 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
             >
                 {phase === 'up-to-date' ? (
                     <>
-                        <FiCheck className="w-3.5 h-3.5 text-bright-turquoise-700" aria-hidden={true} />
+                        <FiCheck className="w-3.5 h-3.5 text-bright-turquoise-700 dark:text-bright-turquoise-400" aria-hidden={true} />
                         Up to date
                     </>
                 ) : (
@@ -215,7 +215,7 @@ const DesktopUpdateControl: React.FC<DesktopUpdateControlProps> = ({ collapsed =
                 )}
             </button>
             {phase === 'error' && errorMessage && (
-                <p className="text-[11px] text-red-700 text-center px-1 line-clamp-2" title={errorMessage}>
+                <p className="text-[11px] text-red-700 dark:text-rose-300 text-center px-1 line-clamp-2" title={errorMessage}>
                     {errorMessage}
                 </p>
             )}

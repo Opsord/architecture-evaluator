@@ -48,7 +48,7 @@ export default function GitHubForm() {
             <div>
                 <label
                     htmlFor="github-repo-input"
-                    className="block text-base font-semibold text-primary-dark mb-2"
+                    className="block text-base font-semibold text-primary-dark dark:text-bright-turquoise-400 mb-2"
                 >
                     GitHub repository URL
                 </label>
@@ -63,13 +63,13 @@ export default function GitHubForm() {
                         clearError()
                         setRepoUrl(e.target.value)
                     }}
-                    className="w-full px-4 py-3 border border-gray-border/80 rounded-lg text-base text-swamp-900 placeholder:text-swamp-700/60 bg-white focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
+                    className="w-full px-4 py-3 border border-gray-border/80 dark:border-swamp-700 rounded-lg text-base text-swamp-900 dark:text-swamp-50 placeholder:text-swamp-700/60 dark:placeholder:text-swamp-400 bg-white dark:bg-swamp-900 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
                 />
             </div>
             {errorMessage && (
                 <div
                     role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                    className="rounded-lg border border-red-200 dark:border-rose-800 bg-red-50 dark:bg-rose-950/60 px-4 py-3 text-sm text-red-700 dark:text-rose-200"
                 >
                     {errorMessage}
                 </div>
@@ -77,10 +77,10 @@ export default function GitHubForm() {
             <button
                 type="submit"
                 disabled={!repoUrl.trim() || isLoading}
-                className={`w-full py-3.5 text-lg rounded-xl font-bold transition-all duration-200 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+                className={`w-full py-3 text-sm rounded-xl font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-swamp-950 ${
                     !repoUrl.trim() || isLoading
-                        ? 'bg-gray-400 cursor-not-allowed'
-                        : 'bg-gradient-to-r from-primary to-bright-turquoise-400 cursor-pointer shadow-lg hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0'
+                        ? 'bg-swamp-200/80 dark:bg-swamp-800 text-swamp-500 dark:text-swamp-400 cursor-not-allowed'
+                        : 'bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 hover:bg-primary-dark dark:hover:bg-bright-turquoise-300 shadow-xs cursor-pointer'
                 }`}
             >
                 {isLoading ? 'Processing...' : 'Clone and Analyze'}

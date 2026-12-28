@@ -28,17 +28,17 @@ export const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
         <div className="space-y-5" role="status" aria-live="polite">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-dark">
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary-dark dark:text-bright-turquoise-400">
                         {isCompleted ? 'Analysis complete' : 'Analyzing workspace'}
                     </div>
                     <h3
                         title={label}
-                        className="text-base font-bold text-swamp-950 truncate mt-0.5"
+                        className="text-base font-bold text-swamp-950 dark:text-swamp-50 truncate mt-0.5"
                     >
                         {label}
                     </h3>
                 </div>
-                <span className="font-mono text-sm font-bold text-primary-dark tabular-nums shrink-0">
+                <span className="font-mono text-sm font-bold text-primary-dark dark:text-bright-turquoise-400 tabular-nums shrink-0">
                     {progress}%
                 </span>
             </div>
@@ -50,14 +50,14 @@ export const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-label="Analysis progress"
-                    className="h-2.5 w-full rounded-full bg-swamp-100 overflow-hidden"
+                    className="h-2.5 w-full rounded-full bg-swamp-100 dark:bg-swamp-800 overflow-hidden"
                 >
                     <div
-                        className="h-full rounded-full bg-gradient-to-r from-primary to-bright-turquoise-400 transition-all duration-300 ease-out"
+                        className="h-full rounded-full bg-bright-turquoise-500 dark:bg-bright-turquoise-400 transition-all duration-300 ease-out"
                         style={{ width: `${Math.max(2, Math.min(100, progress))}%` }}
                     />
                 </div>
-                <p className="font-mono text-xs text-swamp-700 truncate">
+                <p className="font-mono text-xs text-swamp-700 dark:text-swamp-300 truncate">
                     {detail || 'Working...'}
                 </p>
             </div>
@@ -71,20 +71,20 @@ export const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
                             key={step.id}
                             className={`flex items-center gap-2.5 text-xs ${
                                 isCurrent
-                                    ? 'font-semibold text-swamp-950'
+                                    ? 'font-semibold text-swamp-950 dark:text-swamp-50'
                                     : isDone
-                                      ? 'text-swamp-700'
-                                      : 'text-swamp-400'
+                                      ? 'text-swamp-700 dark:text-swamp-200'
+                                      : 'text-swamp-400 dark:text-swamp-500'
                             }`}
                         >
                             <span
                                 aria-hidden="true"
                                 className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                                     isDone
-                                        ? 'bg-bright-turquoise-100 text-primary-dark'
+                                        ? 'bg-bright-turquoise-100 dark:bg-bright-turquoise-950 text-primary-dark dark:text-bright-turquoise-300'
                                         : isCurrent
-                                          ? 'bg-primary/15 text-primary-dark'
-                                          : 'bg-swamp-100 text-swamp-400'
+                                          ? 'bg-primary/15 dark:bg-bright-turquoise-900/60 text-primary-dark dark:text-bright-turquoise-300'
+                                          : 'bg-swamp-100 dark:bg-swamp-800 text-swamp-400 dark:text-swamp-500'
                                 }`}
                             >
                                 {isDone ? (
@@ -106,7 +106,7 @@ export const AnalysisProgressPanel: React.FC<AnalysisProgressPanelProps> = ({
                     <button
                         type="button"
                         onClick={onCancel}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-swamp-200 bg-white text-xs font-semibold text-swamp-700 hover:border-red-300 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-swamp-200 dark:border-swamp-700 bg-white dark:bg-swamp-900 text-xs font-semibold text-swamp-700 dark:text-swamp-200 hover:border-red-300 dark:hover:border-rose-600 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
                     >
                         <FiX className="w-3.5 h-3.5" aria-hidden={true} />
                         Cancel

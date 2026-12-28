@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from "react";
-import { BoxGeometry, CanvasTexture, EdgesGeometry, LinearFilter, PlaneGeometry } from "three";
+import React, { useEffect, useMemo, useState } from "react";
+import { BoxGeometry, CanvasTexture, Color, EdgesGeometry, LinearFilter, PlaneGeometry } from "three";
 import type { DistrictPlatformSpec } from "../layouts/types.ts";
+import { CANVAS_FONT_SANS, SCENE_PALETTE, getSceneTheme } from "../../../../../config/visualTokens.ts";
+import { useFontsReady } from "../../../../../hooks/useFontsReady.ts";
 
 export interface DistrictPlatformProps {
     platform: DistrictPlatformSpec;
+    isDark?: boolean;
     isHovered: boolean;
     onHoverStart: (platform: DistrictPlatformSpec) => void;
     onHoverEnd: (platformId: string) => void;
@@ -38,7 +41,7 @@ function createDistrictLabelTexture(
         return null;
     }
 
-    ctx.font = "600 44px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `600 44px ${CANVAS_FONT_SANS}`;
     const padX = 16;
     const maxTextWidth = maxWidthPx - padX * 2;
     let display = text;
@@ -57,10 +60,10 @@ function createDistrictLabelTexture(
     }
 
     ctx.clearRect(0, 0, finalWidthPx, heightPx);
-    ctx.font = "600 44px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `600 44px ${CANVAS_FONT_SANS}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = darkText ? "#0f172a" : "#f8fafc";
+    ctx.fillStyle = darkText ? SCENE_PALETTE.inkDark : SCENE_PALETTE.inkLight;
     ctx.fillText(display, padX, heightPx / 2);
 
     const texture = new CanvasTexture(canvas);
@@ -72,18 +75,30 @@ function createDistrictLabelTexture(
 
 const DistrictPlatform: React.FC<DistrictPlatformProps> = ({
     platform,
+    isDark = false,
     isHovered,
     onHoverStart,
     onHoverEnd,
 }) => {
     const { position, size, color, label, depth, classCount } = platform;
+    const sceneTheme = getSceneTheme(isDark);
+
+    const surfaceColor = useMemo(() => {
+        if (!isDark) return color;
+        if (depth < 0) return sceneTheme.districtBase;
+        if (depth === 0) {
+            return new Color(color).lerp(new Color("#071f23"), 0.72).getStyle();
+        }
+        return sceneTheme.districtLevels[Math.min(depth, sceneTheme.districtLevels.length - 1)];
+    }, [color, depth, isDark, sceneTheme.districtBase, sceneTheme.districtLevels]);
 
     const stripDepth = Math.min(1.15, Math.max(0.65, size[2] * 0.14));
     const stripWidth = Math.max(1.5, size[0] - 0.5);
     const labelText = depth <= 0 ? `${label} (${classCount})` : label;
-    const darkText = depth <= 1;
+    const darkText = !isDark && depth <= 1;
 
     const [labelData, setLabelData] = useState<LabelTextureResult | null>(null);
+    const fontRevision = useFontsReady();
 
     useEffect(() => {
         const created = createDistrictLabelTexture(labelText, darkText, stripWidth / stripDepth);
@@ -91,7 +106,7 @@ const DistrictPlatform: React.FC<DistrictPlatformProps> = ({
         return () => {
             created?.texture.dispose();
         };
-    }, [labelText, darkText, stripWidth, stripDepth]);
+    }, [labelText, darkText, stripWidth, stripDepth, fontRevision]);
 
     const planeWidth = labelData
         ? Math.min(stripWidth, stripDepth * labelData.aspect)
@@ -116,11 +131,11 @@ const DistrictPlatform: React.FC<DistrictPlatformProps> = ({
                 }}
             >
                 <meshStandardMaterial
-                    color={color}
+                    color={surfaceColor}
                     roughness={0.85}
                     metalness={0.05}
-                    emissive={isHovered ? "#0ea5e9" : "#000000"}
-                    emissiveIntensity={isHovered ? 0.18 : 0}
+                    emissive={isHovered ? SCENE_PALETTE.districtEmissiveHover : "#000000"}
+                    emissiveIntensity={isHovered ? 0.16 : 0}
                 />
             </mesh>
             <lineSegments
@@ -130,7 +145,9 @@ const DistrictPlatform: React.FC<DistrictPlatformProps> = ({
                 raycast={noopRaycast}
                 renderOrder={-2}
             >
-                <lineBasicMaterial color={isHovered ? "#0284c7" : "#334155"} />
+                <lineBasicMaterial
+                    color={isHovered ? SCENE_PALETTE.districtEdgeHover : sceneTheme.districtEdge}
+                />
             </lineSegments>
             {labelData && (
                 <mesh

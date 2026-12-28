@@ -22,17 +22,17 @@ export const GlobalAnalysisBanner: React.FC = () => {
             <div
                 role="status"
                 aria-live="polite"
-                className="fixed bottom-5 right-5 z-40 w-80 rounded-xl bg-white/95 backdrop-blur-md border border-swamp-200 shadow-lg p-3.5 space-y-2 animate-fadeIn"
+                className="fixed bottom-5 right-5 z-40 w-80 rounded-xl bg-white/95 dark:bg-swamp-950/95 backdrop-blur-md border border-swamp-200 dark:border-swamp-800 shadow-lg p-3.5 space-y-2 animate-fadeIn"
             >
                 <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                        <FiLoader className="w-3.5 h-3.5 text-primary-dark animate-spin shrink-0" aria-hidden={true} />
-                        <span className="text-xs font-bold text-swamp-950 truncate" title={label}>
+                        <FiLoader className="w-3.5 h-3.5 text-primary-dark dark:text-bright-turquoise-400 animate-spin shrink-0" aria-hidden={true} />
+                        <span className="text-xs font-bold text-swamp-950 dark:text-swamp-50 truncate" title={label}>
                             {label || 'Analyzing project'}
                         </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-xs font-semibold text-primary-dark tabular-nums">
+                        <span className="font-mono text-xs font-semibold text-primary-dark dark:text-bright-turquoise-400 tabular-nums">
                             {progress}%
                         </span>
                         <button
@@ -40,19 +40,19 @@ export const GlobalAnalysisBanner: React.FC = () => {
                             onClick={() => void cancelAnalysis()}
                             aria-label="Cancel analysis"
                             title="Cancel analysis"
-                            className="p-1 rounded-md text-swamp-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            className="p-1 rounded-md text-swamp-400 hover:text-red-600 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
                         >
                             <FiX className="w-3.5 h-3.5" aria-hidden={true} />
                         </button>
                     </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-swamp-100 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-swamp-100 dark:bg-swamp-800 overflow-hidden">
                     <div
-                        className="h-full rounded-full bg-gradient-to-r from-primary to-bright-turquoise-400 transition-all duration-300"
+                        className="h-full rounded-full bg-bright-turquoise-500 dark:bg-bright-turquoise-400 transition-all duration-300"
                         style={{ width: `${Math.max(2, Math.min(100, progress))}%` }}
                     />
                 </div>
-                <p className="font-mono text-[11px] text-swamp-600 truncate">{detail || 'Analyzing...'}</p>
+                <p className="font-mono text-[11px] text-swamp-600 dark:text-swamp-300 truncate">{detail || 'Analyzing...'}</p>
             </div>
         )
     }
@@ -94,18 +94,18 @@ export const GlobalAnalysisBanner: React.FC = () => {
         return (
             <div
                 role="alert"
-                className="fixed bottom-5 right-5 z-40 w-80 flex items-start gap-2.5 rounded-xl bg-red-50 text-red-900 border border-red-200 shadow-lg p-3.5 animate-fadeIn"
+                className="fixed bottom-5 right-5 z-40 w-80 flex items-start gap-2.5 rounded-xl bg-red-50 dark:bg-rose-950/95 text-red-900 dark:text-rose-100 border border-red-200 dark:border-rose-800 shadow-lg p-3.5 animate-fadeIn"
             >
-                <FiAlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden={true} />
+                <FiAlertCircle className="w-4 h-4 text-red-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden={true} />
                 <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="text-xs font-bold">Analysis failed</div>
-                    <p className="text-xs text-red-700 break-words">{backgroundError}</p>
+                    <p className="text-xs text-red-700 dark:text-rose-200 break-words">{backgroundError}</p>
                 </div>
                 <button
                     type="button"
                     onClick={dismissBackgroundError}
                     aria-label="Dismiss error"
-                    className="p-1 rounded-md text-red-400 hover:text-red-700 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
+                    className="p-1 rounded-md text-red-400 hover:text-red-700 dark:hover:text-rose-200 hover:bg-red-100 dark:hover:bg-rose-900 transition-colors cursor-pointer shrink-0"
                 >
                     <FiX className="w-3.5 h-3.5" aria-hidden={true} />
                 </button>

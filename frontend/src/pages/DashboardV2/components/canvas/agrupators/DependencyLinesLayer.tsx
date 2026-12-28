@@ -4,6 +4,7 @@ import DependencyLine from "../elements/DependencyLine.tsx";
 import SkybridgeLayer from "./SkybridgeLayer.tsx";
 import { isHexagonalViolation, isLayerViolation } from "../layouts/index.ts";
 import type { CubeLayerInfo, CubeRingInfo, DependencyEdge } from "../layouts/types.ts";
+import { SELECTION_COLORS, getSceneTheme } from "../../../../../config/visualTokens.ts";
 
 export type LineVisibilityMode = "auto" | "all" | "violations" | "focus";
 
@@ -15,6 +16,7 @@ interface DependencyLinesLayerProps {
     lineVisibility?: LineVisibilityMode;
     arcDirection?: "front" | "up" | "layered";
     useSkybridges?: boolean;
+    isDark?: boolean;
 }
 
 interface RenderDependencyEdge extends DependencyEdge {
@@ -27,15 +29,21 @@ interface RenderDependencyEdge extends DependencyEdge {
 const DENSE_EDGE_THRESHOLD = 80;
 const BATCH_EDGE_THRESHOLD = 200;
 const noopRaycast = () => {};
-const BATCH_DEFAULT_COLOR = new Color("#17474a");
-const BATCH_VIOLATION_COLOR = new Color("#e53935");
+const BATCH_DEFAULT_COLOR_LIGHT = new Color(SELECTION_COLORS.edgeDefault);
+const BATCH_DEFAULT_COLOR_DARK = new Color(SELECTION_COLORS.edgeDefaultDark);
+const BATCH_VIOLATION_COLOR = new Color(SELECTION_COLORS.violation);
 
-const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection: "front" | "up" | "layered" }> =
-    React.memo(({ lines, arcDirection }) => {
+const BatchedDenseLines: React.FC<{
+    lines: RenderDependencyEdge[];
+    arcDirection: "front" | "up" | "layered";
+    isDark: boolean;
+}> =
+    React.memo(({ lines, arcDirection, isDark }) => {
         const geometry = useMemo(() => {
             const geom = new BufferGeometry();
             const positions: number[] = [];
             const colors: number[] = [];
+            const defaultCol = isDark ? BATCH_DEFAULT_COLOR_DARK : BATCH_DEFAULT_COLOR_LIGHT;
 
             for (const line of lines) {
                 const [fx, fy, fz] = line.from;
@@ -47,7 +55,7 @@ const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection:
                         : (fy + ty) / 2;
                 const mz = arcDirection === "front" ? (fz + tz) / 2 + 1.5 : (fz + tz) / 2;
 
-                const col = line.isViolation ? BATCH_VIOLATION_COLOR : BATCH_DEFAULT_COLOR;
+                const col = line.isViolation ? BATCH_VIOLATION_COLOR : defaultCol;
                 positions.push(fx, fy, fz, mx, my, mz, mx, my, mz, tx, ty, tz);
                 colors.push(
                     col.r, col.g, col.b,
@@ -60,7 +68,7 @@ const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection:
             geom.setAttribute("position", new Float32BufferAttribute(positions, 3));
             geom.setAttribute("color", new Float32BufferAttribute(colors, 3));
             return geom;
-        }, [lines, arcDirection]);
+        }, [lines, arcDirection, isDark]);
 
         useEffect(() => {
             return () => {
@@ -70,7 +78,7 @@ const BatchedDenseLines: React.FC<{ lines: RenderDependencyEdge[]; arcDirection:
 
         return (
             <lineSegments geometry={geometry} raycast={noopRaycast} renderOrder={-1}>
-                <lineBasicMaterial vertexColors={true} transparent={true} opacity={0.35} />
+                <lineBasicMaterial vertexColors={true} transparent={true} opacity={isDark ? 0.42 : 0.35} />
             </lineSegments>
         );
     });
@@ -83,7 +91,9 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
     lineVisibility = "auto",
     arcDirection = "up",
     useSkybridges = false,
+    isDark = false,
 }) => {
+    const sceneTheme = getSceneTheme(isDark);
     const [hoveredLine, setHoveredLine] = useState<string | null>(null);
 
     useEffect(() => {
@@ -175,11 +185,11 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
     }
 
     if (useSkybridges && selectedCube) {
-        return <SkybridgeLayer edges={lines} />;
+        return <SkybridgeLayer edges={lines} isDark={sceneTheme.isDark} />;
     }
 
     if (!selectedCube && lines.length > BATCH_EDGE_THRESHOLD) {
-        return <BatchedDenseLines lines={lines} arcDirection={arcDirection} />;
+        return <BatchedDenseLines lines={lines} arcDirection={arcDirection} isDark={sceneTheme.isDark} />;
     }
 
     const isDense = lines.length > DENSE_EDGE_THRESHOLD;
@@ -204,6 +214,7 @@ const DependencyLinesLayer: React.FC<DependencyLinesLayerProps> = ({
                     dense={isDense}
                     bidirectional={line.bidirectional}
                     arcDirection={arcDirection}
+                    isDark={sceneTheme.isDark}
                 />
             ))}
         </>

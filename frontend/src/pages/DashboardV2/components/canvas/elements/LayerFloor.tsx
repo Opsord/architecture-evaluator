@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from "react";
-import { BoxGeometry, CanvasTexture, EdgesGeometry, LinearFilter, PlaneGeometry } from "three";
+import React, { useEffect, useMemo, useState } from "react";
+import { BoxGeometry, CanvasTexture, Color, EdgesGeometry, LinearFilter, PlaneGeometry } from "three";
 import type { LayerFloorSpec } from "../layouts/types.ts";
+import { CANVAS_FONT_SANS, getSceneTheme } from "../../../../../config/visualTokens.ts";
+import { useFontsReady } from "../../../../../hooks/useFontsReady.ts";
 
 export interface LayerFloorProps {
     floor: LayerFloorSpec;
+    isDark?: boolean;
     isHovered: boolean;
     onHoverStart: (floor: LayerFloorSpec) => void;
     onHoverEnd: (floorId: string) => void;
@@ -25,6 +28,8 @@ function createFloorLabelTexture(
     classCount: number,
     accentColor: string,
     maxAspect: number,
+    plateBg: string,
+    plateText: string,
 ): FloorLabelData | null {
     if (typeof document === "undefined") {
         return null;
@@ -41,7 +46,7 @@ function createFloorLabelTexture(
     }
 
     const fullText = `${orderLabel}  ${label.toUpperCase()}  (${classCount})`;
-    ctx.font = "700 36px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 36px ${CANVAS_FONT_SANS}`;
     const padX = 24;
     const maxTextWidth = maxWidthPx - padX * 2 - 28;
     let display = fullText;
@@ -59,7 +64,7 @@ function createFloorLabelTexture(
     ctx.clearRect(0, 0, finalWidthPx, heightPx);
 
     // Subtle pill backing
-    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.fillStyle = plateBg;
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -73,10 +78,10 @@ function createFloorLabelTexture(
     ctx.roundRect(18, 28, 10, heightPx - 56, 5);
     ctx.fill();
 
-    ctx.font = "700 36px Inter, system-ui, -apple-system, sans-serif";
+    ctx.font = `700 36px ${CANVAS_FONT_SANS}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = "#051c1f";
+    ctx.fillStyle = plateText;
     ctx.fillText(display, 40, heightPx / 2);
 
     const texture = new CanvasTexture(canvas);
@@ -88,15 +93,22 @@ function createFloorLabelTexture(
 
 const LayerFloor: React.FC<LayerFloorProps> = ({
     floor,
+    isDark = false,
     isHovered,
     onHoverStart,
     onHoverEnd,
 }) => {
     const { position, size, color, accentColor, label, orderLabel, classCount } = floor;
+    const sceneTheme = getSceneTheme(isDark);
+    const surfaceColor = useMemo(() => {
+        if (!isDark) return color;
+        return new Color(accentColor).lerp(new Color("#071f23"), 0.72).getStyle();
+    }, [accentColor, color, isDark]);
     const stripDepth = Math.min(1.5, Math.max(1.0, size[2] * 0.14));
     const stripWidth = Math.max(4, size[0] - 1.2);
 
     const [labelData, setLabelData] = useState<FloorLabelData | null>(null);
+    const fontRevision = useFontsReady();
 
     useEffect(() => {
         const created = createFloorLabelTexture(
@@ -105,12 +117,24 @@ const LayerFloor: React.FC<LayerFloorProps> = ({
             classCount,
             accentColor,
             stripWidth / stripDepth,
+            sceneTheme.plateBg,
+            sceneTheme.plateText,
         );
         setLabelData(created);
         return () => {
             created?.texture.dispose();
         };
-    }, [orderLabel, label, classCount, accentColor, stripWidth, stripDepth]);
+    }, [
+        orderLabel,
+        label,
+        classCount,
+        accentColor,
+        stripWidth,
+        stripDepth,
+        sceneTheme.plateBg,
+        sceneTheme.plateText,
+        fontRevision,
+    ]);
 
     const planeWidth = labelData
         ? Math.min(stripWidth, stripDepth * labelData.aspect)
@@ -135,14 +159,14 @@ const LayerFloor: React.FC<LayerFloorProps> = ({
                 }}
             >
                 <meshStandardMaterial
-                    color={color}
+                    color={surfaceColor}
                     transparent={true}
-                    opacity={isHovered ? 0.42 : 0.24}
+                    opacity={isHovered ? sceneTheme.floorHoverOpacity : sceneTheme.floorOpacity}
                     roughness={0.85}
                     metalness={0.04}
                     depthWrite={false}
                     emissive={isHovered ? accentColor : "#000000"}
-                    emissiveIntensity={isHovered ? 0.14 : 0}
+                    emissiveIntensity={isHovered ? 0.18 : 0}
                 />
             </mesh>
             <lineSegments

@@ -21,11 +21,11 @@ const metricDescriptions = {
 };
 
 const LabelWithTooltip: React.FC<{ label: string; description: string }> = ({ label, description }) => (
-    <span className="flex items-center gap-1 text-swamp-800">
+    <span className="flex items-center gap-1 text-swamp-800 dark:text-swamp-200">
         {label}
         <button
             type="button"
-            className="text-[11px] text-swamp-500 hover:text-primary-dark cursor-help rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+            className="text-[11px] text-swamp-500 dark:text-swamp-400 hover:text-primary-dark dark:hover:text-bright-turquoise-400 cursor-help rounded px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
             title={description}
             aria-label={description}
         >
@@ -54,7 +54,7 @@ const AccordionSection: React.FC<AccordionSectionProps> = ({
 }) => {
     const [open, setOpen] = useState(defaultOpen);
     return (
-        <div className="border-b border-swamp-100 last:border-b-0">
+        <div className="border-b border-swamp-100 dark:border-swamp-800 last:border-b-0">
             <button
                 type="button"
                 aria-expanded={open}
@@ -62,18 +62,18 @@ const AccordionSection: React.FC<AccordionSectionProps> = ({
                 className="w-full flex items-center justify-between py-2.5 text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 rounded-lg"
             >
                 <span className="flex items-center gap-2">
-                    <span className="text-primary-dark font-semibold text-[11px] uppercase tracking-wider group-hover:text-bright-turquoise-700 transition-colors">
+                    <span className="text-primary-dark dark:text-bright-turquoise-400 font-semibold text-[11px] uppercase tracking-wider group-hover:text-bright-turquoise-700 dark:group-hover:text-bright-turquoise-300 transition-colors">
                         {title}
                     </span>
                     {badge && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-bright-turquoise-100/80 text-bright-turquoise-900">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-bright-turquoise-100/80 dark:bg-bright-turquoise-950 text-bright-turquoise-900 dark:text-bright-turquoise-300">
                             {badge}
                         </span>
                     )}
                 </span>
                 <FiChevronDown
-                    className={`w-3.5 h-3.5 text-swamp-500 transition-transform duration-150 ${
-                        open ? "rotate-180 text-primary-dark" : ""
+                    className={`w-3.5 h-3.5 text-swamp-500 dark:text-swamp-400 transition-transform duration-150 ${
+                        open ? "rotate-180 text-primary-dark dark:text-bright-turquoise-400" : ""
                     }`}
                     aria-hidden={true}
                 />
@@ -136,8 +136,8 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
         const clickable = !!onSelectDependency && (!canSelectDependency || canSelectDependency(dep));
         const baseClasses =
             variant === "incoming"
-                ? "bg-bright-turquoise-100/90 text-bright-turquoise-900 border-bright-turquoise-300/80"
-                : "bg-swamp-100/90 text-swamp-900 border-swamp-200/90";
+                ? "bg-violet-50 dark:bg-violet-950/70 text-violet-900 dark:text-violet-200 border-violet-200/90 dark:border-violet-700/70"
+                : "bg-sky-50 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200 border-sky-200/90 dark:border-sky-700/70";
 
         if (clickable) {
             return (
@@ -167,17 +167,17 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
     return (
         <aside
             aria-label="Class inspector"
-            className="pointer-events-auto w-80 max-w-[calc(100vw-1.5rem)] max-h-full flex flex-col rounded-2xl bg-white/90 backdrop-blur-xl shadow-2xl border border-bright-turquoise-200/90 overflow-hidden text-swamp-900"
+            className="pointer-events-auto w-80 max-w-[calc(100vw-1.5rem)] max-h-full flex flex-col rounded-2xl bg-white/90 dark:bg-swamp-950/92 backdrop-blur-xl shadow-2xl border border-bright-turquoise-200/90 dark:border-swamp-700 overflow-hidden text-swamp-900 dark:text-swamp-100"
         >
             {/* Header */}
-            <div className="px-4 pt-3.5 pb-3 border-b border-bright-turquoise-100 bg-gradient-to-r from-bright-turquoise-50/70 to-white/40">
+            <div className="px-4 pt-3.5 pb-3 border-b border-swamp-100 dark:border-swamp-800 bg-swamp-50/50 dark:bg-swamp-900/70">
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                        <h2 className="text-base font-bold text-swamp-950 break-words leading-snug">
+                        <h2 className="text-base font-bold text-swamp-950 dark:text-swamp-50 break-words leading-snug">
                             {classInstance.name ?? ""}
                         </h2>
                         {packageName && (
-                            <div className="text-[11px] text-swamp-600 break-all mt-0.5">
+                            <div className="text-[11px] text-swamp-600 dark:text-swamp-400 break-all mt-0.5">
                                 {packageName}
                             </div>
                         )}
@@ -188,7 +188,7 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
                             onClick={onClose}
                             aria-label="Close inspector"
                             title="Close (Esc)"
-                            className="p-1.5 rounded-lg text-swamp-500 hover:text-swamp-950 hover:bg-bright-turquoise-100/70 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
+                            className="p-1.5 rounded-lg text-swamp-500 dark:text-swamp-400 hover:text-swamp-950 dark:hover:text-white hover:bg-bright-turquoise-100/70 dark:hover:bg-swamp-800 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500"
                         >
                             <FiX className="w-4 h-4" aria-hidden={true} />
                         </button>
@@ -196,21 +196,21 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-swamp-950 text-bright-turquoise-300">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-swamp-950 dark:bg-bright-turquoise-400 text-bright-turquoise-300 dark:text-swamp-950">
                         {classLayerAnnotation}
                     </span>
                     {formattedFileType && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-swamp-100 text-swamp-800 border border-swamp-200">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-swamp-100 dark:bg-swamp-800 text-swamp-800 dark:text-swamp-200 border border-swamp-200 dark:border-swamp-700">
                             {formattedFileType}
                         </span>
                     )}
                     {formattedHexRole && formattedHexRole !== "UNKNOWN" && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-700/70">
                             {formattedHexRole}
                         </span>
                     )}
                     {architecturalSignals?.domainPure && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700/70">
                             Pure Domain
                         </span>
                     )}
@@ -307,7 +307,7 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
                             </div>
                         </div>
                     ) : (
-                        <div className="text-xs text-swamp-600 italic">
+                        <div className="text-xs text-swamp-600 dark:text-swamp-400 italic">
                             Not applicable for this type
                         </div>
                     )}
@@ -320,26 +320,26 @@ const ProcessedClassInfoCard: React.FC<ProcessedClassInfoCardProps> = ({
                 >
                     <div className="space-y-3">
                         <div>
-                            <div className="text-[11px] font-medium text-swamp-700 mb-1.5">
+                            <div className="text-[11px] font-medium text-swamp-700 dark:text-swamp-300 mb-1.5">
                                 Classes that depend on this ({dependentClasses.length})
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {dependentClasses.length > 0 ? (
                                     dependentClasses.map((dep) => renderDepChip(dep, "incoming"))
                                 ) : (
-                                    <span className="text-[11px] text-swamp-500 italic">None</span>
+                                    <span className="text-[11px] text-swamp-500 dark:text-swamp-400 italic">None</span>
                                 )}
                             </div>
                         </div>
                         <div>
-                            <div className="text-[11px] font-medium text-swamp-700 mb-1.5">
+                            <div className="text-[11px] font-medium text-swamp-700 dark:text-swamp-300 mb-1.5">
                                 Depends on ({classDependencies.length})
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {classDependencies.length > 0 ? (
                                     classDependencies.map((dep) => renderDepChip(dep, "outgoing"))
                                 ) : (
-                                    <span className="text-[11px] text-swamp-500 italic">None</span>
+                                    <span className="text-[11px] text-swamp-500 dark:text-swamp-400 italic">None</span>
                                 )}
                             </div>
                         </div>

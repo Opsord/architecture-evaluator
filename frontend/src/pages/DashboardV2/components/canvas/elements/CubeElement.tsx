@@ -3,6 +3,7 @@ import { Html } from "@react-three/drei";
 import { BoxGeometry, EdgesGeometry, Group } from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { ProcessedClassInstance } from "../../../../../types/ProcessedClassInstance.ts";
+import { SELECTION_COLORS, getCCColor, getSceneTheme } from "../../../../../config/visualTokens.ts";
 import { getFileTypeTexture } from "./fileTypeTextures.ts";
 
 const FILE_TYPE_STEREOTYPE: Partial<Record<string, string>> = {
@@ -14,11 +15,9 @@ const FILE_TYPE_STEREOTYPE: Partial<Record<string, string>> = {
     ANNOTATION: "«annotation»",
 };
 
-const COLOR_DEPENDENCY = "#0cdc3d";
-const COLOR_DEPENDENT = "#ffda47";
-const COLOR_SELECTED = "#38EED0";
-const COLOR_DIMMED = "#051c1f";
-const OPACITY_DIMMED = 0.25;
+const COLOR_DEPENDENCY = SELECTION_COLORS.outgoing;
+const COLOR_DEPENDENT = SELECTION_COLORS.incoming;
+const COLOR_SELECTED = SELECTION_COLORS.selected;
 const DEFORMATION_FACTOR = 0.4;
 const VIBRATION_FACTOR = 0.1;
 
@@ -77,17 +76,6 @@ function getDeformedBoxGeometry(
     return geometry;
 }
 
-function getCCColor(cc: number): string {
-    if (cc <= 10) {
-        return "rgb(12, 220, 61)";
-    } else if (cc <= 20) {
-        return "rgb(255,218,71)";
-    } else if (cc <= 40) {
-        return "rgb(243,144,20)";
-    }
-    return "rgb(204,11,11)";
-}
-
 interface VibrationDriverProps {
     groupRef: React.RefObject<Group | null>;
     position: [number, number, number];
@@ -128,6 +116,7 @@ interface CubeProps {
     vibrationEnabled?: boolean;
     isDependency?: boolean;
     isDependent?: boolean;
+    isDark?: boolean;
 }
 
 const CubeElement: React.FC<CubeProps> = ({
@@ -142,9 +131,11 @@ const CubeElement: React.FC<CubeProps> = ({
     isDependent,
     dimmed,
     vibrationEnabled = true,
+    isDark = false,
 }) => {
     const [hovered, setHovered] = useState(false);
     const invalidate = useThree((state) => state.invalidate);
+    const sceneTheme = getSceneTheme(isDark);
 
     const fileType = unit?.classInstance?.javaFileType;
     const typeTexture = useMemo(() => getFileTypeTexture(fileType), [fileType]);
@@ -192,7 +183,7 @@ const CubeElement: React.FC<CubeProps> = ({
     if (isSelected) color = COLOR_SELECTED;
     else if (isDependency) color = COLOR_DEPENDENCY;
     else if (isDependent) color = COLOR_DEPENDENT;
-    else if (dimmed) color = COLOR_DIMMED;
+    else if (dimmed) color = sceneTheme.cubeDimmed;
 
     return (
         <group ref={groupRef} position={position}>
@@ -221,10 +212,10 @@ const CubeElement: React.FC<CubeProps> = ({
                     key={typeTexture ? "textured" : "solid"}
                     color={color}
                     map={typeTexture}
-                    roughness={0.58}
+                    roughness={0.52}
                     metalness={0.04}
                     transparent={!!dimmed}
-                    opacity={dimmed ? OPACITY_DIMMED : 1}
+                    opacity={dimmed ? sceneTheme.cubeDimmedOpacity : 1}
                     depthWrite={!dimmed}
                 />
             </mesh>
@@ -236,9 +227,9 @@ const CubeElement: React.FC<CubeProps> = ({
                     raycast={noopRaycast}
                 >
                     <lineBasicMaterial
-                        color={isSelected ? "#06deba" : typeTexture ? "#0b2e31" : "#051c1f"}
+                        color={isSelected ? "#06deba" : typeTexture ? sceneTheme.cubeEdgeTextured : sceneTheme.cubeEdge}
                         transparent={true}
-                        opacity={isSelected ? 0.95 : typeTexture ? 0.65 : 0.28}
+                        opacity={isSelected ? 0.95 : typeTexture ? 0.65 : sceneTheme.cubeEdgeOpacity}
                     />
                 </lineSegments>
             )}
@@ -247,17 +238,25 @@ const CubeElement: React.FC<CubeProps> = ({
                     <div
                         style={{
                             pointerEvents: "none",
-                            background: "white",
-                            color: "#17474a",
+                            background: sceneTheme.tooltipBg,
+                            color: sceneTheme.tooltipText,
+                            border: sceneTheme.tooltipBorder,
                             padding: "2px 6px",
                             borderRadius: "4px",
                             fontSize: "0.8rem",
-                            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                            boxShadow: "0 2px 8px rgba(0,0,0,0.22)",
                             whiteSpace: "nowrap",
                         }}
                     >
                         {fileType && FILE_TYPE_STEREOTYPE[fileType] && (
-                            <span style={{ fontSize: "0.7rem", color: "#0e6b70", marginRight: "4px", fontWeight: 600 }}>
+                            <span
+                                style={{
+                                    fontSize: "0.7rem",
+                                    color: isDark ? "#38eed0" : "#0e6b70",
+                                    marginRight: "4px",
+                                    fontWeight: 600,
+                                }}
+                            >
                                 {FILE_TYPE_STEREOTYPE[fileType]}
                             </span>
                         )}
@@ -286,6 +285,7 @@ function cubePropsEqual(prev: CubeProps, next: CubeProps): boolean {
         prev.isDependent === next.isDependent &&
         prev.dimmed === next.dimmed &&
         prev.vibrationEnabled === next.vibrationEnabled &&
+        prev.isDark === next.isDark &&
         prev.unit === next.unit &&
         prev.onSelect === next.onSelect
     );

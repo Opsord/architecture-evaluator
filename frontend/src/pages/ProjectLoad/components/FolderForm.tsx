@@ -76,7 +76,7 @@ export default function FolderForm() {
     return (
         <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-                <label className="block text-base font-semibold text-primary-dark mb-2">
+                <label className="block text-base font-semibold text-primary-dark dark:text-bright-turquoise-400 mb-2">
                     Local project folder
                 </label>
 
@@ -86,20 +86,20 @@ export default function FolderForm() {
                             type="button"
                             disabled={busy}
                             onClick={() => void handleDesktopPick()}
-                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-dashed border-bright-turquoise-400 bg-bright-turquoise-50/50 text-swamp-900 text-sm font-semibold hover:bg-bright-turquoise-100/70 transition-colors cursor-pointer disabled:opacity-60"
+                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-dashed border-bright-turquoise-400 dark:border-bright-turquoise-600 bg-bright-turquoise-50/50 dark:bg-bright-turquoise-950/40 text-swamp-900 dark:text-swamp-100 text-sm font-semibold hover:bg-bright-turquoise-100/70 dark:hover:bg-bright-turquoise-950/80 transition-colors cursor-pointer disabled:opacity-60"
                         >
-                            <FiFolder className="w-4 h-4 text-primary-dark" aria-hidden={true} />
+                            <FiFolder className="w-4 h-4 text-primary-dark dark:text-bright-turquoise-400" aria-hidden={true} />
                             <span>{desktopPath ? "Change folder..." : "Choose project folder..."}</span>
                         </button>
                         {desktopPath && (
                             <p
                                 title={desktopPath}
-                                className="font-mono text-xs text-swamp-800 bg-swamp-50 border border-swamp-200 rounded-lg px-3 py-2 truncate"
+                                className="font-mono text-xs text-swamp-800 dark:text-swamp-100 bg-swamp-50 dark:bg-swamp-900 border border-swamp-200 dark:border-swamp-700 rounded-lg px-3 py-2 truncate"
                             >
                                 {desktopPath}
                             </p>
                         )}
-                        <p className="text-xs text-swamp-700">
+                        <p className="text-xs text-swamp-700 dark:text-swamp-300">
                             Analyzes directly from disk without compressing — ignores node_modules and build outputs.
                         </p>
                     </div>
@@ -115,21 +115,21 @@ export default function FolderForm() {
                             multiple
                             disabled={busy}
                             onChange={handleWebFolderChange}
-                            className="block w-full text-sm text-swamp-800 rounded-lg border border-gray-border/80 bg-white p-1.5
+                            className="block w-full text-sm text-swamp-800 dark:text-swamp-100 rounded-lg border border-gray-border/80 dark:border-swamp-700 bg-white dark:bg-swamp-900 p-1.5
                                 file:mr-4 file:py-2.5 file:px-5
                                 file:rounded-md file:border-0
                                 file:text-sm file:font-semibold
-                                file:bg-bright-turquoise-100 file:text-swamp-800
-                                file:cursor-pointer hover:file:bg-bright-turquoise-200
+                                file:bg-bright-turquoise-100 dark:file:bg-bright-turquoise-950 file:text-swamp-800 dark:file:text-bright-turquoise-200
+                                file:cursor-pointer hover:file:bg-bright-turquoise-200 dark:hover:file:bg-bright-turquoise-900
                                 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
                                 disabled:opacity-60"
                         />
                         {webSelection ? (
-                            <p className="font-mono text-xs text-swamp-800 bg-swamp-50 border border-swamp-200 rounded-lg px-3 py-2">
+                            <p className="font-mono text-xs text-swamp-800 dark:text-swamp-100 bg-swamp-50 dark:bg-swamp-900 border border-swamp-200 dark:border-swamp-700 rounded-lg px-3 py-2">
                                 {webSelection.folderName} · {webSelection.analyzableFiles.length} source files ready
                             </p>
                         ) : (
-                            <p className="text-xs text-swamp-700">
+                            <p className="text-xs text-swamp-700 dark:text-swamp-300">
                                 Selects an uncompressed folder; node_modules, target, and dist are skipped automatically.
                             </p>
                         )}
@@ -140,7 +140,7 @@ export default function FolderForm() {
             {errorMessage && (
                 <div
                     role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                    className="rounded-lg border border-red-200 dark:border-rose-800 bg-red-50 dark:bg-rose-950/60 px-4 py-3 text-sm text-red-700 dark:text-rose-200"
                 >
                     {errorMessage}
                 </div>
@@ -149,10 +149,10 @@ export default function FolderForm() {
             <button
                 type="submit"
                 disabled={!canSubmit || busy}
-                className={`w-full py-3.5 text-lg rounded-xl font-bold transition-all duration-200 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+                className={`w-full py-3 text-sm rounded-xl font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bright-turquoise-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-swamp-950 ${
                     !canSubmit || busy
-                        ? "bg-gray-400 cursor-not-allowed"
-                        : "bg-gradient-to-r from-primary to-bright-turquoise-400 cursor-pointer shadow-lg hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0"
+                        ? "bg-swamp-200/80 dark:bg-swamp-800 text-swamp-500 dark:text-swamp-400 cursor-not-allowed"
+                        : "bg-swamp-950 dark:bg-bright-turquoise-400 text-white dark:text-swamp-950 hover:bg-primary-dark dark:hover:bg-bright-turquoise-300 shadow-xs cursor-pointer"
                 }`}
             >
                 {busy ? "Analyzing..." : "Analyze folder"}

@@ -1,6 +1,20 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --blueprint-grid-color: rgba(23, 132, 138, 0.065);
+}
+
+.dark {
+  --blueprint-grid-color: rgba(6, 222, 186, 0.08);
+}
+
 @theme {
+  /* Typography */
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   /* Primary */
   --color-primary: #20a8ac; /* swamp-500 */
   --color-primary-dark: #17848a; /* swamp-600 */
@@ -69,4 +83,9 @@
 ::selection {
   background-color: var(--color-swamp-200);
   color: var(--color-swamp-950);
+}
+
+.dark ::selection {
+  background-color: var(--color-bright-turquoise-800);
+  color: var(--color-swamp-50);
 }
