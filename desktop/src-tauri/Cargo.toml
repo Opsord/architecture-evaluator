@@ -1,6 +1,6 @@
 [package]
 name = "architecture-evaluator-desktop"
-version = "0.3.0"
+version = "0.4.0"
 description = "Architecture Evaluator desktop application"
 authors = ["Architecture Evaluator Team"]
 edition = "2021"
